@@ -4,9 +4,11 @@ import app.morphe.extension.crimera.settings.SettingsHost;
 import app.morphe.extension.crimera.theme.PikoTheme;
 import app.morphe.extension.newx.featureswitches.FeatureSwitchStore;
 import app.morphe.extension.newx.postfilter.PostFilterRuleStore;
+import app.morphe.extension.newx.theme.SurfaceEffectsOverlay;
 import app.morphe.extension.newx.timeline.ForYouTopicFilter;
 import app.morphe.extension.newx.translation.TranslatorConfig;
 import app.morphe.extension.newx.ui.NewXSettingsTheme;
+import app.morphe.extension.shared.Utils;
 
 /** Binds the shared settings system to NewX: its logger, resources, theme and built-in settings. */
 public final class NewXSettingsHost {
@@ -21,6 +23,7 @@ public final class NewXSettingsHost {
      * {@code SettingsRegistry.load()}. Safe to call more than once.
      */
     public static void install() {
+        SurfaceEffectsOverlay.install(Utils.getContext());
         PikoTheme.install(new NewXSettingsTheme());
         SettingsHost.install(SettingsHost.builder(NewXLogger.logger(), STRING_PREFIX)
                 .backupFilePrefix(BACKUP_FILE_PREFIX)

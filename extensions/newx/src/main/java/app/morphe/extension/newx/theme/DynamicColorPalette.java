@@ -39,6 +39,8 @@ public final class DynamicColorPalette {
 
     private static final String DYNAMIC_LIKE_SETTING = "newx.theme.dynamic_like";
     private static final String THEME_SETTING = "newx.theme.dark_style";
+    private static final String LIQUID_GLASS_SETTING = "newx.theme.liquid_glass";
+    private static final String NOISY_TEXTURE_SETTING = "newx.theme.noisy_texture";
     private static final String THEME_DEFAULT = "default";
     private static final String THEME_MATERIAL = "material";
     private static final String THEME_CONTRAST = "contrast";
@@ -82,6 +84,8 @@ public final class DynamicColorPalette {
     private static final int ALPHA_GLASS_BACKGROUND = 0xCC;
     private static final int ALPHA_LIGHT_GLASS_SHADOW = 0x26;
     private static final int ALPHA_DARK_GLASS_SHADOW = 0x50;
+    private static final int ALPHA_LIQUID_LIGHT_GLASS_SHADOW = 0x36;
+    private static final int ALPHA_LIQUID_DARK_GLASS_SHADOW = 0x70;
     private static final int DIM_XDS_BACKGROUND = 0xFF15202B;
     private static final int BLACK_XDS_BACKGROUND = 0xFF000000;
     // High-contrast light surfaces: base surfaces are pure white, elevated surfaces keep a
@@ -102,11 +106,28 @@ public final class DynamicColorPalette {
     }
 
     public static boolean isSupported() {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
+        return activePreset() != null || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
     }
 
     public static boolean isEnabled() {
-        return isSupported() && !useDimTheme() && !useDefaultTheme();
+        SurfaceEffectsOverlay.install(Utils.getContext());
+        if (activePreset() != null) return true;
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !useDimTheme() && !useDefaultTheme();
+    }
+
+    /** Returns the selected Snapchat+ theme preset, or {@code null} for system/classic themes. */
+    public static SnapchatThemePreset activePreset() {
+        return SnapchatThemePreset.fromId(themeStyle());
+    }
+
+    /** Whether the independent Liquid Glass appearance option is enabled. */
+    public static boolean isLiquidGlassEnabled() {
+        return SettingsRegistry.getBooleanOrDefault(LIQUID_GLASS_SETTING, false);
+    }
+
+    /** Whether the independent Noisy Texture (film grain) appearance option is enabled. */
+    public static boolean isNoisyTextureEnabled() {
+        return SettingsRegistry.getBooleanOrDefault(NOISY_TEXTURE_SETTING, false);
     }
 
     /** Whether the theme chooser selected Material You system surfaces. */
@@ -131,21 +152,22 @@ public final class DynamicColorPalette {
     }
 
     /**
-     * Maps the stored chooser value to a known theme. The legacy AMOLED value and unknown
-     * values resolve to high contrast, which keeps their pure-black dark backgrounds.
+     * Maps the stored chooser value to a known theme. Built-in themes and Snapchat+ presets are
+     * preserved; legacy AMOLED and unknown values fall back to high contrast.
      */
     static String normalizeThemeStyle(String style) {
         if (THEME_DEFAULT.equals(style)) return THEME_DEFAULT;
         if (THEME_MATERIAL.equals(style)) return THEME_MATERIAL;
         if (THEME_DIM.equals(style)) return THEME_DIM;
+        SnapchatThemePreset preset = SnapchatThemePreset.fromId(style);
+        if (preset != null) return preset.id();
         return THEME_CONTRAST;
     }
 
     /**
-     * Supplies the XDS dark-surface color used by transparent chrome and its haze tint. Material
-     * You follows the dynamic surface, high contrast is pure black, and Dim keeps the classic
-     * dim blue. With dynamic colors off there is no system surface to resolve, so Material You
-     * keeps the native chrome.
+     * Supplies the XDS dark-surface color used by transparent chrome and its haze tint. Snapchat+
+     * presets use their curated chrome surface (translucent when Liquid Glass is on); Material
+     * You follows the dynamic surface; high contrast is pure black; Dim keeps the classic dim blue.
      */
     public static long xdsChromeBackground(long originalColor) {
         Context context = Utils.getContext();
@@ -153,16 +175,29 @@ public final class DynamicColorPalette {
             throw new IllegalStateException("NewX XDS colors need the initialized host context");
         }
 
+        boolean liquidGlass = isLiquidGlassEnabled();
+        SnapchatThemePreset preset = activePreset();
+        if (preset != null) {
+            boolean dark = TwitterTheme.fromContext(context).isDark();
+            return pack(preset.chromeBackground(dark, liquidGlass));
+        }
+
         if (useDefaultTheme()) return originalColor;
         if (useMaterialBackground()) {
             if (!isEnabled()) return originalColor;
-            return color(DARK_SURFACE);
+            int surface = requiredColor(DARK_SURFACE);
+            return pack(liquidGlass ? SnapchatThemePreset.liquidGlassChrome(surface, true) : surface);
         }
-        return resolveXdsChromeBackground(
+        long resolved = resolveXdsChromeBackground(
                 TwitterTheme.fromContext(context),
                 themeStyle(),
                 originalColor
         );
+        if (liquidGlass && resolved != originalColor) {
+            int argb = (int) (resolved >>> 32);
+            return pack(SnapchatThemePreset.liquidGlassChrome(argb, true));
+        }
+        return resolved;
     }
 
     /**
@@ -179,22 +214,31 @@ public final class DynamicColorPalette {
     }
 
     /**
-     * Supplies the light scheme's chrome background from its constructor. Only Material You
-     * changes it, to the dynamic light surface the body uses. The dark scheme is handled by
-     * {@link #xdsChromeBackground(long)} at class init, and light hosts keep native chrome for
-     * High contrast and Dim.
+     * Supplies the light scheme's chrome background from its constructor. Snapchat+ presets and
+     * Material You replace it with their light chrome/surface (frosted when Liquid Glass is on).
      */
     public static long xdsSchemeBackground(boolean isLight, long originalColor) {
-        if (!isLight || !useMaterialBackground() || !isEnabled()) return originalColor;
+        if (!isLight) return originalColor;
+        boolean liquidGlass = isLiquidGlassEnabled();
+        SnapchatThemePreset preset = activePreset();
+        if (preset != null) {
+            return pack(preset.chromeBackground(false, liquidGlass));
+        }
+        if (!useMaterialBackground() || !isEnabled()) return originalColor;
         Context context = Utils.getContext();
         if (context == null) {
             throw new IllegalStateException("NewX XDS colors need the initialized host context");
         }
         if (TwitterTheme.fromContext(context) != TwitterTheme.STANDARD) return originalColor;
-        return color(LIGHT_SURFACE);
+        int surface = requiredColor(LIGHT_SURFACE);
+        return pack(liquidGlass ? SnapchatThemePreset.liquidGlassChrome(surface, false) : surface);
     }
 
     public static long light(int token) {
+        SnapchatThemePreset preset = activePreset();
+        if (preset != null) {
+            return pack(preset.paletteColor(token, false, isLiquidGlassEnabled()));
+        }
         requireSupported();
         requireDynamicTheme();
         if (!useMaterialBackground()) return contrastLightColor(token);
@@ -206,6 +250,10 @@ public final class DynamicColorPalette {
      * The static Dim theme never reaches this method: its guard keeps the native palette.
      */
     public static long dark(int token) {
+        SnapchatThemePreset preset = activePreset();
+        if (preset != null) {
+            return pack(preset.paletteColor(token, true, isLiquidGlassEnabled()));
+        }
         requireSupported();
         requireDynamicTheme();
         if (useMaterialBackground()) return paletteColor(token, true);
@@ -214,6 +262,10 @@ public final class DynamicColorPalette {
 
     /** LIGHTS_OUT resolves through the same chooser-owned background family as the DIM factory. */
     public static long lightsOut(int token) {
+        SnapchatThemePreset preset = activePreset();
+        if (preset != null) {
+            return pack(preset.paletteColor(token, true, isLiquidGlassEnabled()));
+        }
         requireSupported();
         requireDynamicTheme();
         if (useMaterialBackground()) return paletteColor(token, true);
@@ -222,29 +274,64 @@ public final class DynamicColorPalette {
 
     /**
      * High-contrast light backgrounds are pure white with light-gray elevation; every other
-     * token keeps the Material You role it has on the light palette.
+     * token keeps the Material You role it has on the light palette (enhanced with Liquid Glass
+     * translucency and specular borders when enabled).
      */
     static long contrastLightColor(int token) {
+        boolean liquidGlass = isLiquidGlassEnabled();
         return switch (token) {
             case CELL_BACKGROUND, APP_BACKGROUND -> pack(CONTRAST_LIGHT_BACKGROUND);
-            case CELL_BACKGROUND_TRANSLUCENT -> pack(CONTRAST_LIGHT_TRANSLUCENT_BACKGROUND);
-            case HIGHLIGHT_BACKGROUND -> pack(CONTRAST_LIGHT_ELEVATED_BACKGROUND);
-            case GLASS_BACKGROUND -> pack(CONTRAST_LIGHT_GLASS_BACKGROUND);
+            case CELL_BACKGROUND_TRANSLUCENT -> pack(
+                    liquidGlass
+                            ? SnapchatThemePreset.withAlpha(CONTRAST_LIGHT_ELEVATED_BACKGROUND, 0x9E)
+                            : CONTRAST_LIGHT_TRANSLUCENT_BACKGROUND
+            );
+            case HIGHLIGHT_BACKGROUND -> pack(
+                    liquidGlass
+                            ? SnapchatThemePreset.withAlpha(CONTRAST_LIGHT_ELEVATED_BACKGROUND, 0xD2)
+                            : CONTRAST_LIGHT_ELEVATED_BACKGROUND
+            );
+            case GLASS_BACKGROUND -> pack(
+                    liquidGlass
+                            ? SnapchatThemePreset.liquidGlassSurface(
+                                    CONTRAST_LIGHT_BACKGROUND,
+                                    requiredColor(LIGHT_PRIMARY),
+                                    false
+                            )
+                            : CONTRAST_LIGHT_GLASS_BACKGROUND
+            );
             default -> paletteColor(token, false);
         };
     }
 
     /**
      * High-contrast dark backgrounds are pure black with LIGHTS_OUT elevation; every other
-     * token keeps the Material You role it has on the dark palette. The Material You theme
-     * bypasses this method and resolves every token from the dynamic dark palette.
+     * token keeps the Material You role it has on the dark palette (enhanced with Liquid Glass
+     * translucency and specular borders when enabled).
      */
     static long contrastDarkColor(int token) {
+        boolean liquidGlass = isLiquidGlassEnabled();
         return switch (token) {
             case CELL_BACKGROUND, APP_BACKGROUND -> pack(BLACK_XDS_BACKGROUND);
-            case CELL_BACKGROUND_TRANSLUCENT -> pack(CONTRAST_DARK_TRANSLUCENT_BACKGROUND);
-            case HIGHLIGHT_BACKGROUND -> pack(CONTRAST_DARK_ELEVATED_BACKGROUND);
-            case GLASS_BACKGROUND -> pack(CONTRAST_DARK_GLASS_BACKGROUND);
+            case CELL_BACKGROUND_TRANSLUCENT -> pack(
+                    liquidGlass
+                            ? SnapchatThemePreset.withAlpha(CONTRAST_DARK_ELEVATED_BACKGROUND, 0x8F)
+                            : CONTRAST_DARK_TRANSLUCENT_BACKGROUND
+            );
+            case HIGHLIGHT_BACKGROUND -> pack(
+                    liquidGlass
+                            ? SnapchatThemePreset.withAlpha(CONTRAST_DARK_ELEVATED_BACKGROUND, 0xC4)
+                            : CONTRAST_DARK_ELEVATED_BACKGROUND
+            );
+            case GLASS_BACKGROUND -> pack(
+                    liquidGlass
+                            ? SnapchatThemePreset.liquidGlassSurface(
+                                    CONTRAST_DARK_ELEVATED_BACKGROUND,
+                                    requiredColor(DARK_PRIMARY),
+                                    true
+                            )
+                            : CONTRAST_DARK_GLASS_BACKGROUND
+            );
             default -> paletteColor(token, true);
         };
     }
@@ -256,6 +343,15 @@ public final class DynamicColorPalette {
      */
     public static long xdsForeground(int role, boolean isLight, long originalColor) {
         if (!isEnabled()) return originalColor;
+        SnapchatThemePreset preset = activePreset();
+        if (preset != null) {
+            SnapchatThemePreset.Variant v = preset.variant(!isLight);
+            return switch (role) {
+                case XDS_FOREGROUND_PRIMARY -> pack(v.primaryText);
+                case XDS_FOREGROUND_SECONDARY, XDS_FOREGROUND_TERTIARY -> pack(v.secondaryText);
+                default -> throw new IllegalArgumentException("Unknown NewX XDS foreground role: " + role);
+            };
+        }
         return switch (role) {
             case XDS_FOREGROUND_PRIMARY ->
                     dynamicColor(!isLight, LIGHT_ON_SURFACE, DARK_ON_SURFACE);
@@ -271,6 +367,13 @@ public final class DynamicColorPalette {
      */
     public static long mediaTextColor(long originalColor) {
         if (!isEnabled()) return originalColor;
+        SnapchatThemePreset preset = activePreset();
+        if (preset != null) {
+            SnapchatThemePreset.Variant v = preset.variant(true);
+            if (originalColor == SRGB_WHITE) return pack(v.primaryText);
+            if (originalColor == SRGB_HANDLE_GRAY) return pack(v.secondaryText);
+            return originalColor;
+        }
         if (originalColor == SRGB_WHITE) return color(DARK_ON_SURFACE);
         // The author handle is a fixed opaque gray (#E5EAEC) that reads as secondary text.
         if (originalColor == SRGB_HANDLE_GRAY) return color(DARK_ON_SURFACE_VARIANT);
@@ -290,6 +393,8 @@ public final class DynamicColorPalette {
         if (originalColor == SRGB_WHITE
                 || originalColor == COMPOSE_UNSPECIFIED
                 || originalColor == 0L) {
+            SnapchatThemePreset preset = activePreset();
+            if (preset != null) return pack(preset.variant(true).primaryText);
             return color(DARK_ON_SURFACE);
         }
         return originalColor;
@@ -317,6 +422,11 @@ public final class DynamicColorPalette {
      * follows the host.
      */
     private static long inlineActionVariantTint(long originalColor) {
+        SnapchatThemePreset preset = activePreset();
+        if (preset != null) {
+            if (originalColor == SRGB_WHITE) return pack(preset.variant(true).secondaryText);
+            return pack(preset.variant(isDarkTheme()).secondaryText);
+        }
         if (originalColor == SRGB_WHITE) return color(DARK_ON_SURFACE_VARIANT);
         return dynamicColor(isDarkTheme(), LIGHT_ON_SURFACE_VARIANT, DARK_ON_SURFACE_VARIANT);
     }
@@ -332,24 +442,35 @@ public final class DynamicColorPalette {
         return inlineActionVariantTint(originalColor);
     }
 
-    /** Uses Material 3 primary for selected action icons. */
+    /** Uses active preset primary or Material 3 primary for selected action icons. */
     public static long inlineActionActiveTint(long originalColor) {
         if (!isLikeThemingEnabled()) return originalColor;
+        SnapchatThemePreset preset = activePreset();
+        if (preset != null) return pack(preset.variant(isDarkTheme()).primary);
         return dynamicColor(isDarkTheme(), LIGHT_PRIMARY, DARK_PRIMARY);
     }
 
     /**
-     * Uses Material 3 on-surface for tab labels, icons, and selected indicators (XDS foreground
-     * roles). Tab slots encode selection emphasis in alpha, so the incoming alpha is kept.
+     * Uses active preset primary text or Material 3 on-surface for tab labels, icons, and selected
+     * indicators (XDS foreground roles). Tab slots encode selection emphasis in alpha, so the
+     * incoming alpha is kept.
      */
     public static long tabTint(long originalColor) {
         if (!isEnabled()) return originalColor;
+        SnapchatThemePreset preset = activePreset();
+        if (preset != null) {
+            return withIncomingAlpha(preset.variant(isDarkTheme()).primaryText, originalColor);
+        }
         return tabRole(isDarkTheme(), LIGHT_ON_SURFACE, DARK_ON_SURFACE, originalColor);
     }
 
     /** Lower-emphasis tab slots (XDS secondary) map to on-surface-variant with alpha kept. */
     public static long tabSecondaryTint(long originalColor) {
         if (!isEnabled()) return originalColor;
+        SnapchatThemePreset preset = activePreset();
+        if (preset != null) {
+            return withIncomingAlpha(preset.variant(isDarkTheme()).secondaryText, originalColor);
+        }
         return tabRole(
                 isDarkTheme(),
                 LIGHT_ON_SURFACE_VARIANT,
@@ -359,8 +480,12 @@ public final class DynamicColorPalette {
     }
 
     private static long tabRole(boolean dark, String lightName, String darkName, long originalColor) {
+        return withIncomingAlpha(requiredColor(dark ? darkName : lightName), originalColor);
+    }
+
+    private static long withIncomingAlpha(int argb, long originalColor) {
         int alpha = (int) (originalColor >>> 56) << 24;
-        return pack((requiredColor(dark ? darkName : lightName) & 0x00FFFFFF) | alpha);
+        return pack((argb & 0x00FFFFFF) | alpha);
     }
 
     /** Lottie heart assets embed red fills and cannot inherit Compose's dynamic content color. */
@@ -420,9 +545,14 @@ public final class DynamicColorPalette {
         return accentTone(12, originalColor, enabled);
     }
 
-    /** Replaces NewX's 13-step blue ramp while retaining its original pre-Android-12 value. */
+    /** Replaces NewX's 13-step blue ramp with the active Snapchat+ preset or Material You ramp. */
     private static long accentTone(int tone, long originalColor, boolean enabled) {
         if (!enabled) return originalColor;
+
+        SnapchatThemePreset preset = activePreset();
+        if (preset != null) {
+            return pack(preset.accentTone(tone, isDarkTheme()));
+        }
 
         String resourceName = switch (tone) {
             case 0 -> "material_dynamic_primary100";
@@ -446,37 +576,62 @@ public final class DynamicColorPalette {
     }
 
     private static long paletteColor(int token, boolean dark) {
+        boolean liquidGlass = isLiquidGlassEnabled();
         return switch (token) {
             case PRIMARY, LINK -> dynamicColor(dark, LIGHT_PRIMARY, DARK_PRIMARY);
             case PRIMARY_TEXT -> dynamicColor(dark, LIGHT_ON_SURFACE, DARK_ON_SURFACE);
             case SECONDARY_TEXT, TERTIARY ->
                     dynamicColor(dark, LIGHT_ON_SURFACE_VARIANT, DARK_ON_SURFACE_VARIANT);
             // Tombstone is a container background in the Compose post interstitial, not text.
-            case TOMBSTONE -> dynamicColor(
-                    dark,
-                    LIGHT_SURFACE_CONTAINER_HIGH,
-                    DARK_SURFACE_CONTAINER_HIGH
-            );
+            case TOMBSTONE -> liquidGlass
+                    ? colorWithAlpha(
+                            dark ? DARK_SURFACE_CONTAINER_HIGH : LIGHT_SURFACE_CONTAINER_HIGH,
+                            dark ? 0xC4 : 0xD2
+                    )
+                    : dynamicColor(dark, LIGHT_SURFACE_CONTAINER_HIGH, DARK_SURFACE_CONTAINER_HIGH);
             case ON_PRIMARY -> dynamicColor(dark, LIGHT_ON_PRIMARY, DARK_ON_PRIMARY);
-            case DIVIDER, BORDER -> dynamicColor(dark, LIGHT_OUTLINE_VARIANT, DARK_OUTLINE_VARIANT);
+            case DIVIDER -> dynamicColor(dark, LIGHT_OUTLINE_VARIANT, DARK_OUTLINE_VARIANT);
+            case BORDER -> liquidGlass
+                    ? pack(SnapchatThemePreset.liquidGlassBorder(
+                            requiredColor(dark ? DARK_PRIMARY : LIGHT_PRIMARY),
+                            dark
+                    ))
+                    : dynamicColor(dark, LIGHT_OUTLINE_VARIANT, DARK_OUTLINE_VARIANT);
             // Surfaces on the dark paths come from the dark style chooser; only the light palette
             // reads the Material You surface roles here.
             case CELL_BACKGROUND, APP_BACKGROUND ->
                     dynamicColor(dark, LIGHT_SURFACE, DARK_SURFACE);
             case CELL_BACKGROUND_TRANSLUCENT -> colorWithAlpha(
                     dark ? DARK_SURFACE_CONTAINER_LOW : LIGHT_SURFACE_CONTAINER_LOW,
-                    ALPHA_STANDARD_DIM_TRANSLUCENT
+                    liquidGlass ? (dark ? 0x8F : 0x9E) : ALPHA_STANDARD_DIM_TRANSLUCENT
             );
-            case HIGHLIGHT_BACKGROUND ->
-                    dynamicColor(dark, LIGHT_SURFACE_CONTAINER_HIGH, DARK_SURFACE_CONTAINER_HIGH);
+            case HIGHLIGHT_BACKGROUND -> liquidGlass
+                    ? colorWithAlpha(
+                            dark ? DARK_SURFACE_CONTAINER_HIGH : LIGHT_SURFACE_CONTAINER_HIGH,
+                            dark ? 0xC4 : 0xD2
+                    )
+                    : dynamicColor(dark, LIGHT_SURFACE_CONTAINER_HIGH, DARK_SURFACE_CONTAINER_HIGH);
             case UNREAD -> dynamicColor(dark, LIGHT_PRIMARY_CONTAINER, DARK_PRIMARY_CONTAINER);
-            case GLASS_BORDER -> dynamicColor(dark, LIGHT_OUTLINE, DARK_OUTLINE);
-            case GLASS_BACKGROUND -> colorWithAlpha(
-                    dark ? DARK_SURFACE : LIGHT_SURFACE,
-                    ALPHA_GLASS_BACKGROUND
-            );
+            case GLASS_BORDER -> liquidGlass
+                    ? pack(SnapchatThemePreset.liquidGlassBorder(
+                            requiredColor(dark ? DARK_PRIMARY : LIGHT_PRIMARY),
+                            dark
+                    ))
+                    : dynamicColor(dark, LIGHT_OUTLINE, DARK_OUTLINE);
+            case GLASS_BACKGROUND -> liquidGlass
+                    ? pack(SnapchatThemePreset.liquidGlassSurface(
+                            requiredColor(dark ? DARK_SURFACE : LIGHT_SURFACE),
+                            requiredColor(dark ? DARK_PRIMARY : LIGHT_PRIMARY),
+                            dark
+                    ))
+                    : colorWithAlpha(
+                            dark ? DARK_SURFACE : LIGHT_SURFACE,
+                            ALPHA_GLASS_BACKGROUND
+                    );
             case GLASS_SHADOW -> black(
-                    dark ? ALPHA_DARK_GLASS_SHADOW : ALPHA_LIGHT_GLASS_SHADOW
+                    liquidGlass
+                            ? (dark ? ALPHA_LIQUID_DARK_GLASS_SHADOW : ALPHA_LIQUID_LIGHT_GLASS_SHADOW)
+                            : (dark ? ALPHA_DARK_GLASS_SHADOW : ALPHA_LIGHT_GLASS_SHADOW)
             );
             default -> throw new IllegalArgumentException("Unknown NewX dynamic color token: " + token);
         };

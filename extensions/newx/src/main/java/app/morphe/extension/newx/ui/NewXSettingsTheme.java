@@ -8,6 +8,7 @@ import app.morphe.extension.crimera.theme.SettingsColor;
 import app.morphe.extension.crimera.theme.SettingsFont;
 import app.morphe.extension.crimera.theme.SettingsTheme;
 import app.morphe.extension.newx.misc.UpdateFont;
+import app.morphe.extension.newx.theme.SurfaceEffectsOverlay;
 import app.morphe.extension.newx.theme.TwitterTheme;
 
 /**
@@ -55,6 +56,9 @@ public final class NewXSettingsTheme implements SettingsTheme {
 
         int paletteStyle = style(activity, TwitterTheme.fromContext(activity).styleResourceName());
         if (paletteStyle != 0) activity.getTheme().applyStyle(paletteStyle, true);
+
+        SurfaceEffectsOverlay.applyDialogWindowBlur(activity.getWindow());
+        SurfaceEffectsOverlay.syncActivity(activity);
     }
 
     private static int style(Activity activity, String resourceName) {

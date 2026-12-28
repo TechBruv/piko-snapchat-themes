@@ -1,16 +1,13 @@
 <div align="center">
 
-<img src="https://socialify.git.ci/crimera/piko/image?forks=1&language=1&name=1&owner=1&pattern=Circuit%20Board&stargazers=1&theme=Auto" alt="piko" width="640" height="320" />
-
 <h1>
-    Morphe patches focused on Twitter, NewX & Instagram<br>
-    <a href="https://t.me/pikopatches">
-        <img src="https://img.shields.io/badge/Telegram-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram"/>
-    </a>
-    <a href="https://crowdin.com/project/piko">
-        <img src="https://img.shields.io/badge/Crowdin-1B263B?style=for-the-badge&logo=crowdin&logoColor=white" alt="Crowdin"/>
-    </a>
+    Piko (Snapchat+ Themes Edition)<br>
+    Morphe patches for Twitter, NewX & Instagram
 </h1>
+
+<p>
+    Includes 8 Snapchat+ inspired themes for NewX (<b>Wicked</b>, <b>Cotton Candy</b>, <b>Black Cherry</b>, <b>Lavender Field</b>, <b>Midnight</b>, <b>Mint</b>, <b>Sunset</b>, <b>Blush</b>) plus independent <b>Liquid Glass</b> and <b>Noisy Texture</b> options.
+</p>
 
 </div>
 
@@ -20,16 +17,17 @@ Starting with patches v3.0.0, Piko patches use [Morphe](https://morphe.software)
 
 ### Morphe Manager
 
-Tap the button to add Piko as a patch source in Morphe Manager:
+Tap the button to add this custom Piko bundle as a patch source in Morphe Manager:
 
-<a href="https://morphe.software/add-source?github=crimera/piko">
+<a href="https://morphe.software/add-source?github=TechBruv/piko-snapchat-themes">
   <img src="docs/images/add-to-morphe.svg" alt="Add to Morphe" height="48">
 </a>
 
 Then patch Twitter, NewX or Instagram:
 1. Tap the app icon in Morphe Manager.
-2. Download original APKM file from ApkMirror. Do _not_ unspilt or modify the file, Morphe patches APKM directly
-3. Wait for patching to complete, install
+2. Download original APKM file from ApkMirror. Do _not_ unsplit or modify the file, Morphe patches APKM directly.
+3. Make sure **`NewX: Theme`** is selected, wait for patching to complete, and install.
+4. Open **Settings & Privacy → Piko Settings → Appearance → Theme** to pick your Snapchat+ theme (e.g. **Wicked**) and independently toggle **Liquid Glass** and/or **Noisy texture**.
 
 ### Morphe CLI
 

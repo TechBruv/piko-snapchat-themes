@@ -7,11 +7,13 @@ import android.util.TypedValue;
 
 import app.morphe.extension.crimera.sheet.SheetTheme;
 import app.morphe.extension.crimera.settings.SettingsRegistry;
+import app.morphe.extension.newx.theme.SnapchatThemePreset;
 import app.morphe.extension.newx.theme.TwitterTheme;
 
 /**
  * Material design system color tokens and metrics for NewX UI components. Accent roles follow the
- * host's selected Twitter accent; dynamic accent colors remain limited to the patched Blue palette.
+ * active Snapchat+ preset when selected, otherwise the host's selected Twitter accent or Material
+ * You dynamic colors.
  */
 public final class Theme {
     private static final String THEME_SETTING = "newx.theme.dark_style";
@@ -62,9 +64,10 @@ public final class Theme {
     public static SettingsSnapshot snapshot() {
         String theme = themeStyle();
         boolean dynamicColors =
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                SnapchatThemePreset.fromId(theme) != null
+                        || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                         && !THEME_DIM.equals(theme)
-                        && !THEME_DEFAULT.equals(theme);
+                        && !THEME_DEFAULT.equals(theme));
         return new SettingsSnapshot(dynamicColors, theme);
     }
 
@@ -78,13 +81,15 @@ public final class Theme {
     /**
      * Maps the stored chooser value to a known theme. Unregistered (patch absent), legacy
      * AMOLED, and unknown values resolve to high contrast, which keeps the previous pure-black
-     * dark surfaces. The Default theme shares those fixed surfaces with static accents.
+     * dark surfaces. Snapchat+ presets resolve to their own preset IDs.
      */
     static String resolveThemeStyle(boolean settingRegistered, String settingValue) {
         if (!settingRegistered) return THEME_CONTRAST;
         if (THEME_DEFAULT.equals(settingValue)) return THEME_DEFAULT;
         if (THEME_MATERIAL.equals(settingValue)) return THEME_MATERIAL;
         if (THEME_DIM.equals(settingValue)) return THEME_DIM;
+        SnapchatThemePreset preset = SnapchatThemePreset.fromId(settingValue);
+        if (preset != null) return preset.id();
         return THEME_CONTRAST;
     }
 
@@ -105,6 +110,10 @@ public final class Theme {
     }
 
     private static int surfaceColor(Context context, boolean dynamicColors, String theme) {
+        SnapchatThemePreset preset = SnapchatThemePreset.fromId(theme);
+        if (preset != null) {
+            return preset.variant(isDark(context)).surface;
+        }
         if (isDark(context)) {
             if (THEME_DIM.equals(theme)) return DIM_SURFACE;
             if (THEME_MATERIAL.equals(theme) && dynamicColors) {
@@ -133,6 +142,10 @@ public final class Theme {
             boolean dynamicColors,
             String theme
     ) {
+        SnapchatThemePreset preset = SnapchatThemePreset.fromId(theme);
+        if (preset != null) {
+            return preset.variant(isDark(context)).elevated;
+        }
         if (isDark(context)) {
             if (THEME_DIM.equals(theme)) return DIM_SURFACE_CONTAINER_HIGH;
             if (THEME_MATERIAL.equals(theme) && dynamicColors) {
@@ -156,6 +169,10 @@ public final class Theme {
             boolean dynamicColors,
             String theme
     ) {
+        SnapchatThemePreset preset = SnapchatThemePreset.fromId(theme);
+        if (preset != null) {
+            return preset.variant(isDark(context)).variant;
+        }
         if (isDark(context)) {
             if (THEME_DIM.equals(theme)) return DIM_SURFACE_VARIANT;
             if (THEME_MATERIAL.equals(theme) && dynamicColors) {
@@ -175,32 +192,38 @@ public final class Theme {
     }
 
     public static int primaryText(Context context) {
+        SnapchatThemePreset preset = SnapchatThemePreset.fromId(themeStyle());
+        if (preset != null) return preset.variant(isDark(context)).primaryText;
         int fallback = isDark(context) ? Color.rgb(217, 217, 217) : Color.rgb(15, 20, 25);
         return dynamicColor(context, "on_surface", fallback);
     }
 
     public static int secondaryText(Context context) {
+        SnapchatThemePreset preset = SnapchatThemePreset.fromId(themeStyle());
+        if (preset != null) return preset.variant(isDark(context)).secondaryText;
         int fallback = isDark(context) ? Color.rgb(124, 131, 138) : Color.rgb(83, 100, 113);
         return dynamicColor(context, "on_surface_variant", fallback);
     }
 
     public static int primaryAccent(Context context) {
-        return primaryAccent(context, usesDynamicColors());
+        return primaryAccent(context, usesDynamicColors(), themeStyle());
     }
 
     public static int onPrimaryAccent(Context context) {
-        return onPrimaryAccent(context, usesDynamicColors());
+        return onPrimaryAccent(context, usesDynamicColors(), themeStyle());
     }
 
     public static int primaryContainer(Context context) {
-        return primaryContainer(context, usesDynamicColors());
+        return primaryContainer(context, usesDynamicColors(), themeStyle());
     }
 
     public static int onPrimaryContainer(Context context) {
-        return onPrimaryContainer(context, usesDynamicColors());
+        return onPrimaryContainer(context, usesDynamicColors(), themeStyle());
     }
 
     public static int dividerColor(Context context) {
+        SnapchatThemePreset preset = SnapchatThemePreset.fromId(themeStyle());
+        if (preset != null) return preset.variant(isDark(context)).divider;
         int fallback = isDark(context) ? Color.argb(38, 255, 255, 255) : Color.argb(31, 0, 0, 0);
         return dynamicColor(context, "outline_variant", fallback);
     }
@@ -211,7 +234,7 @@ public final class Theme {
     }
 
     public static int checkboxChecked(Context context) {
-        return checkboxChecked(context, usesDynamicColors());
+        return checkboxChecked(context, usesDynamicColors(), themeStyle());
     }
 
     private static int dynamicColor(Context context, String role, int fallback) {
@@ -245,7 +268,9 @@ public final class Theme {
         return dynamicColors && accent == TwitterTheme.Accent.BLUE;
     }
 
-    private static int primaryAccent(Context context, boolean dynamicColors) {
+    private static int primaryAccent(Context context, boolean dynamicColors, String theme) {
+        SnapchatThemePreset preset = SnapchatThemePreset.fromId(theme);
+        if (preset != null) return preset.variant(isDark(context)).primary;
         TwitterTheme.Accent accent = TwitterTheme.accent(context);
         if (usesDynamicAccent(dynamicColors, accent)) {
             return dynamicColor(context, "primary", accent.primaryColor(), dynamicColors);
@@ -253,7 +278,9 @@ public final class Theme {
         return accent.primaryColor();
     }
 
-    private static int onPrimaryAccent(Context context, boolean dynamicColors) {
+    private static int onPrimaryAccent(Context context, boolean dynamicColors, String theme) {
+        SnapchatThemePreset preset = SnapchatThemePreset.fromId(theme);
+        if (preset != null) return preset.variant(isDark(context)).onPrimary;
         TwitterTheme.Accent accent = TwitterTheme.accent(context);
         if (usesDynamicAccent(dynamicColors, accent)) {
             return dynamicColor(context, "on_primary", accent.onPrimaryColor(), dynamicColors);
@@ -261,7 +288,9 @@ public final class Theme {
         return accent.onPrimaryColor();
     }
 
-    private static int primaryContainer(Context context, boolean dynamicColors) {
+    private static int primaryContainer(Context context, boolean dynamicColors, String theme) {
+        SnapchatThemePreset preset = SnapchatThemePreset.fromId(theme);
+        if (preset != null) return preset.variant(isDark(context)).unread;
         TwitterTheme.Accent accent = TwitterTheme.accent(context);
         int fallback = primaryContainerFallback(context, accent);
         if (usesDynamicAccent(dynamicColors, accent)) {
@@ -270,7 +299,9 @@ public final class Theme {
         return fallback;
     }
 
-    private static int onPrimaryContainer(Context context, boolean dynamicColors) {
+    private static int onPrimaryContainer(Context context, boolean dynamicColors, String theme) {
+        SnapchatThemePreset preset = SnapchatThemePreset.fromId(theme);
+        if (preset != null) return preset.variant(isDark(context)).primaryText;
         TwitterTheme.Accent accent = TwitterTheme.accent(context);
         int fallback = onPrimaryContainerFallback(context, accent);
         if (usesDynamicAccent(dynamicColors, accent)) {
@@ -311,16 +342,20 @@ public final class Theme {
     }
 
     public static boolean usesDynamicColors() {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                && !THEME_DIM.equals(themeStyle())
-                && !THEME_DEFAULT.equals(themeStyle());
+        String theme = themeStyle();
+        return SnapchatThemePreset.fromId(theme) != null
+                || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && !THEME_DIM.equals(theme)
+                && !THEME_DEFAULT.equals(theme));
     }
 
-    private static int checkboxChecked(Context context, boolean dynamicColors) {
+    private static int checkboxChecked(Context context, boolean dynamicColors, String theme) {
+        SnapchatThemePreset preset = SnapchatThemePreset.fromId(theme);
+        if (preset != null) return preset.variant(isDark(context)).primary;
         TwitterTheme.Accent accent = TwitterTheme.accent(context);
         if (usesDynamicAccent(dynamicColors, accent)) {
             int base = isDark(context) ? Color.WHITE : Color.rgb(15, 20, 25);
-            return blend(base, primaryAccent(context, dynamicColors), 0.35f);
+            return blend(base, primaryAccent(context, dynamicColors, theme), 0.35f);
         }
         if (accent == TwitterTheme.Accent.BLUE) {
             return isDark(context) ? Color.WHITE : Color.rgb(15, 20, 25);
@@ -348,7 +383,7 @@ public final class Theme {
         }
 
         public int checkboxChecked(Context context) {
-            return Theme.checkboxChecked(context, dynamicColors);
+            return Theme.checkboxChecked(context, dynamicColors, theme);
         }
 
         public int surface(Context context) {
@@ -368,6 +403,8 @@ public final class Theme {
         }
 
         public int primaryText(Context context) {
+            SnapchatThemePreset preset = SnapchatThemePreset.fromId(theme);
+            if (preset != null) return preset.variant(Theme.isDark(context)).primaryText;
             int fallback = Theme.isDark(context)
                     ? Color.rgb(217, 217, 217)
                     : Color.rgb(15, 20, 25);
@@ -375,6 +412,8 @@ public final class Theme {
         }
 
         public int secondaryText(Context context) {
+            SnapchatThemePreset preset = SnapchatThemePreset.fromId(theme);
+            if (preset != null) return preset.variant(Theme.isDark(context)).secondaryText;
             int fallback = Theme.isDark(context)
                     ? Color.rgb(124, 131, 138)
                     : Color.rgb(83, 100, 113);
@@ -382,22 +421,24 @@ public final class Theme {
         }
 
         public int primaryAccent(Context context) {
-            return Theme.primaryAccent(context, dynamicColors);
+            return Theme.primaryAccent(context, dynamicColors, theme);
         }
 
         public int onPrimaryAccent(Context context) {
-            return Theme.onPrimaryAccent(context, dynamicColors);
+            return Theme.onPrimaryAccent(context, dynamicColors, theme);
         }
 
         public int primaryContainer(Context context) {
-            return Theme.primaryContainer(context, dynamicColors);
+            return Theme.primaryContainer(context, dynamicColors, theme);
         }
 
         public int onPrimaryContainer(Context context) {
-            return Theme.onPrimaryContainer(context, dynamicColors);
+            return Theme.onPrimaryContainer(context, dynamicColors, theme);
         }
 
         public int dividerColor(Context context) {
+            SnapchatThemePreset preset = SnapchatThemePreset.fromId(theme);
+            if (preset != null) return preset.variant(Theme.isDark(context)).divider;
             int fallback = Theme.isDark(context)
                     ? Color.argb(38, 255, 255, 255)
                     : Color.argb(31, 0, 0, 0);

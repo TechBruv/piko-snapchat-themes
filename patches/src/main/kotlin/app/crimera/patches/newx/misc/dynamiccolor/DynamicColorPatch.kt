@@ -156,6 +156,14 @@ private const val THEME_DEFAULT = "default"
 private const val THEME_MATERIAL = "material"
 private const val THEME_CONTRAST = "contrast"
 private const val THEME_DIM = "dim"
+private const val THEME_WICKED = "wicked"
+private const val THEME_COTTON_CANDY = "cotton_candy"
+private const val THEME_BLACK_CHERRY = "black_cherry"
+private const val THEME_LAVENDER_FIELD = "lavender_field"
+private const val THEME_MIDNIGHT = "midnight"
+private const val THEME_MINT = "mint"
+private const val THEME_SUNSET = "sunset"
+private const val THEME_BLUSH = "blush"
 
 private enum class PaletteKind(
     val helperMethod: String,
@@ -219,8 +227,9 @@ val dynamicColorPatch =
     patch(
         name = "NewX: Theme",
         description =
-            "Chooses between the original NewX colors and the Material You, high-contrast, " +
-                "and Dim themes.",
+            "Chooses between the original NewX colors, Material You, high-contrast, Dim, and " +
+                "Snapchat+ inspired themes (including Wicked), with independent Liquid Glass and " +
+                "Noisy Texture options.",
     ) {
         unsupportedOnMount()
         compatibleWith(COMPATIBILITY_NEW_X)
@@ -242,7 +251,29 @@ val dynamicColorPatch =
                                 choice(THEME_MATERIAL, "piko_newx_theme_material"),
                                 choice(THEME_CONTRAST, "piko_newx_theme_contrast"),
                                 choice(THEME_DIM, "piko_newx_theme_dim"),
+                                choice(THEME_WICKED, "piko_newx_theme_wicked"),
+                                choice(THEME_COTTON_CANDY, "piko_newx_theme_cotton_candy"),
+                                choice(THEME_BLACK_CHERRY, "piko_newx_theme_black_cherry"),
+                                choice(THEME_LAVENDER_FIELD, "piko_newx_theme_lavender_field"),
+                                choice(THEME_MIDNIGHT, "piko_newx_theme_midnight"),
+                                choice(THEME_MINT, "piko_newx_theme_mint"),
+                                choice(THEME_SUNSET, "piko_newx_theme_sunset"),
+                                choice(THEME_BLUSH, "piko_newx_theme_blush"),
                             ),
+                    )
+                    toggle(
+                        id = "newx.theme.liquid_glass",
+                        strings = settingStrings("piko_newx_liquid_glass_title", summary = "piko_newx_liquid_glass_summary"),
+                        order = 150,
+                        defaultValue = false,
+                        rebootApp = true,
+                    )
+                    toggle(
+                        id = "newx.theme.noisy_texture",
+                        strings = settingStrings("piko_newx_noisy_texture_title", summary = "piko_newx_noisy_texture_summary"),
+                        order = 175,
+                        defaultValue = false,
+                        rebootApp = false,
                     )
                     toggle(
                         id = "newx.theme.dynamic_like",

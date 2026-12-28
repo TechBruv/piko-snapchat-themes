@@ -8,51 +8,111 @@ on:
 
 jobs:
   release:
-    name: Release
+    name: Build and Publish Morphe Bundle
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
     permissions:
       contents: write
-      packages: write
-      id-token: write
-      attestations: write
+      packages: read
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Java
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
-      - name: Cache Gradle
-        uses: burrunan/gradle-cache-action@v3
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 'lts/*'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm install
-
-      - name: Import GPG key
-        uses: crazy-max/ghaction-import-gpg@v7
-        with:
-          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
-          passphrase: ${{ secrets.GPG_PASSPHRASE }}
-          fingerprint: ${{ vars.GPG_FINGERPRINT }}
-
-      - name: Release
-        uses: cycjimmy/semantic-release-action@v8
-        id: release
+      - name: Run tests, lint, checks, and build Android .mpp bundle
         env:
+          GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ./gradlew \
+            :extensions:newx:test \
+            :extensions:newx:lintRelease \
+            :patches:test \
+            :patches:checkStringResources \
+            :patches:checkExtensionDescriptors \
+            :patches:buildAndroid \
+            :patches:generatePatchesList
 
-      - name: Attest
-        if: steps.release.outputs.new_release_published == 'true'
-        uses: actions/attest-build-provenance@v3
-        with:
-          subject-name: 'Piko Patches ${{ steps.release.outputs.new_release_git_tag }}'
-          subject-path: patches/build/libs/patches-*.mpp
+      - name: Verify Android classes.dex inside .mpp bundle
+        run: |
+          VERSION=$(grep '^version' gradle.properties | cut -d'=' -f2 | tr -d ' ')
+          MPP="patches/build/libs/patches-${VERSION}.mpp"
+          echo "Checking ${MPP}..."
+          test -f "${MPP}"
+          unzip -l "${MPP}" | grep -q "classes.dex"
+          echo "Verified classes.dex is present inside ${MPP}"
+
+      - name: Update patches-bundle.json, patches-list.json, and README.md
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(grep '^version' gradle.properties | cut -d'=' -f2 | tr -d ' ')
+          CREATED_AT=$(date -u +"%Y-%m-%dT%H:%M:%S")
+          REPO="${{ github.repository }}"
+
+          jq --arg ver "$VERSION" '.version = $ver' patches-list.json > patches-list.json.tmp
+          mv patches-list.json.tmp patches-list.json
+
+          python3 .github/scripts/generate_patches_readme.py "$REPO" main patches-list.json README.md
+
+          python3 - "$VERSION" "$CREATED_AT" "$REPO" << 'PY'
+          import json, sys
+          version, created_at, repo = sys.argv[1], sys.argv[2], sys.argv[3]
+          bundle = {
+              "created_at": created_at,
+              "description": (
+                  f"## v{version}\n\n"
+                  "### ✨ Snapchat+ Themes & Visual Effects (NewX)\n"
+                  "- Added 8 Snapchat+ inspired themes: **Wicked** (rose-to-emerald), **Cotton Candy**, "
+                  "**Black Cherry**, **Lavender Field**, **Midnight**, **Mint**, **Sunset**, and **Blush**.\n"
+                  "- Added independent **Liquid Glass** toggle (translucent frosted glass surfaces, "
+                  "luminous specular borders, soft depth shadows, and API 31+ sheet blur).\n"
+                  "- Added independent **Noisy texture** toggle (seamless tactile film-grain noise overlay)."
+              ),
+              "download_url": f"https://github.com/{repo}/releases/download/v{version}/patches-{version}.mpp",
+              "signature_download_url": "",
+              "version": version,
+          }
+          with open("patches-bundle.json", "w", encoding="utf-8") as f:
+              json.dump(bundle, f, indent=2)
+              f.write("\n")
+          PY
+
+      - name: Commit updated bundle metadata
+        run: |
+          VERSION=$(grep '^version' gradle.properties | cut -d'=' -f2 | tr -d ' ')
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add patches-bundle.json patches-list.json README.md
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: publish v${VERSION} bundle metadata [skip ci]"
+            git push origin HEAD:main
+          fi
+
+      - name: Publish GitHub Release with .mpp asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(grep '^version' gradle.properties | cut -d'=' -f2 | tr -d ' ')
+          TAG="v${VERSION}"
+          MPP="patches/build/libs/patches-${VERSION}.mpp"
+          NOTES="Piko v${VERSION} (Snapchat+ Themes Edition) — includes 8 Snapchat+ themes (**Wicked**, **Cotton Candy**, **Black Cherry**, **Lavender Field**, **Midnight**, **Mint**, **Sunset**, **Blush**) plus independent **Liquid Glass** and **Noisy texture** toggles for NewX.
+
+          Add directly to Morphe Manager: https://morphe.software/add-source?github=${{ github.repository }}"
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${MPP}" --clobber
+            gh release edit "${TAG}" --notes "${NOTES}"
+          else
+            gh release create "${TAG}" "${MPP}" --title "${TAG}" --notes "${NOTES}"
+          fi

@@ -17,12 +17,12 @@ configurations.configureEach {
 
 patches {
     about {
-        name = "Piko"
-        description = "Morphe patches focused on Twitter, NewX and Instagram"
-        source = "git@github.com:crimera/piko.git"
-        author = "crimera"
+        name = "Piko (Snapchat+ Themes)"
+        description = "Piko Morphe patches for Twitter/NewX & Instagram with Snapchat+ themes (including Wicked), Liquid Glass, and Noisy Texture"
+        source = "git@github.com:TechBruv/piko-snapchat-themes.git"
+        author = "crimera & TechBruv"
         contact = "na"
-        website = "https://github.com/crimera/piko"
+        website = "https://github.com/TechBruv/piko-snapchat-themes"
         license = "GNU General Public License v3.0"
     }
 }
