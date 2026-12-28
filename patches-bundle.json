@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-28T07:10:05",
-  "description": "## v3.14.0\n\n### \u2728 Snapchat+ Themes & Visual Effects (NewX)\n- Added 8 Snapchat+ inspired themes: **Wicked** (rose-to-emerald), **Cotton Candy**, **Black Cherry**, **Lavender Field**, **Midnight**, **Mint**, **Sunset**, and **Blush**.\n- Added independent **Liquid Glass** toggle (translucent frosted glass surfaces, luminous specular borders, soft depth shadows, and API 31+ sheet blur).\n- Added independent **Noisy texture** toggle (seamless tactile film-grain noise overlay).",
-  "download_url": "https://github.com/TechBruv/piko-snapchat-themes/releases/download/v3.14.0/patches-3.14.0.mpp",
+  "created_at": "2026-12-28T21:47:51",
+  "description": "## v3.15.0\n\n### \u2728 Snapchat+ Themes, X iOS UI & Visual Effects (NewX)\n- Added independent **X iOS UI (2026 redesign)** toggle (ultra-clear floating glass bars, rounded bottom tab capsule specular framing, edge-to-edge transparent system bars, and hairline dividers).\n- Added 8 Snapchat+ inspired themes: **Wicked** (rose-to-emerald), **Cotton Candy**, **Black Cherry**, **Lavender Field**, **Midnight**, **Mint**, **Sunset**, and **Blush**.\n- Added independent **Liquid Glass** toggle (translucent frosted glass surfaces, luminous specular borders, soft depth shadows, and API 31+ sheet blur).\n- Added independent **Noisy texture** toggle (seamless tactile film-grain noise overlay).",
+  "download_url": "https://github.com/TechBruv/piko-snapchat-themes/releases/download/v3.15.0/patches-3.15.0.mpp",
   "signature_download_url": "",
-  "version": "3.14.0"
+  "version": "3.15.0"
 }

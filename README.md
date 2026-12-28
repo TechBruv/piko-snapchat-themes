@@ -69,7 +69,7 @@ To patch with Twitter version 11.88 to 12.4, you must include patches from anoth
 ## ⚙️ Patch Details
 
 <!-- PATCHES_START -->
-> **[v3.14.0](https://github.com/TechBruv/piko-snapchat-themes/releases/tag/v3.14.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;206 patches total
+> **[v3.15.0](https://github.com/TechBruv/piko-snapchat-themes/releases/tag/v3.15.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;206 patches total
 <details>
 <summary>📦 NewX&nbsp;&nbsp;•&nbsp;&nbsp;56 patches</summary>
 <br>
@@ -133,7 +133,7 @@ To patch with Twitter version 11.88 to 12.4, you must include patches from anoth
 | [NewX: Set default reply sorting](#newx-set-default-reply-sorting) | Lets you choose the default reply sorting order for NewX post detail. |  |
 | [NewX: Show poll results](#newx-show-poll-results) | Adds an option to show NewX poll results without voting. |  |
 | [NewX: Show sensitive media](#newx-show-sensitive-media) | Shows sensitive and age-restricted media without confirmation in NewX. |  |
-| [NewX: Theme](#newx-theme) | Chooses between the original NewX colors, Material You, high-contrast, Dim, and Snapchat+ inspired themes (including Wicked), with independent Liquid Glass and Noisy Texture options. |  |
+| [NewX: Theme](#newx-theme) | Chooses between the original NewX colors, Material You, high-contrast, Dim, and Snapchat+ inspired themes (including Wicked), with independent X iOS UI (2026 Liquid Glass redesign), Liquid Glass, and Noisy Texture toggles. |  |
 | [NewX: Translator](#newx-translator) | Adds a Translate post-menu option and optional inline translation with free or custom translators (Google, FxTwitter, OpenAI-compatible, DeepL, LibreTranslate). |  |
 | [NewX: Unlock color customization](#newx-unlock-color-customization) | Unlocks the built-in app color selector for non-Premium users. |  |
 | [NewX: Unlock downloads](#newx-unlock-downloads) | Unlocks media downloads and offline video saving in NewX. |  |
