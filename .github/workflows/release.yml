@@ -77,7 +77,9 @@ jobs:
               "created_at": created_at,
               "description": (
                   f"## v{version}\n\n"
-                  "### ✨ Snapchat+ Themes & Visual Effects (NewX)\n"
+                  "### ✨ Snapchat+ Themes, X iOS UI & Visual Effects (NewX)\n"
+                  "- Added independent **X iOS UI (2026 redesign)** toggle (ultra-clear floating glass bars, "
+                  "rounded bottom tab capsule specular framing, edge-to-edge transparent system bars, and hairline dividers).\n"
                   "- Added 8 Snapchat+ inspired themes: **Wicked** (rose-to-emerald), **Cotton Candy**, "
                   "**Black Cherry**, **Lavender Field**, **Midnight**, **Mint**, **Sunset**, and **Blush**.\n"
                   "- Added independent **Liquid Glass** toggle (translucent frosted glass surfaces, "
@@ -111,7 +113,7 @@ jobs:
           VERSION=$(grep '^version' gradle.properties | cut -d'=' -f2 | tr -d ' ')
           TAG="v${VERSION}"
           MPP="patches/build/libs/patches-${VERSION}.mpp"
-          NOTES="Piko v${VERSION} (Snapchat+ Themes Edition) — includes 8 Snapchat+ themes (**Wicked**, **Cotton Candy**, **Black Cherry**, **Lavender Field**, **Midnight**, **Mint**, **Sunset**, **Blush**) plus independent **Liquid Glass** and **Noisy texture** toggles for NewX.
+          NOTES="Piko v${VERSION} (Snapchat+ Themes + X iOS UI Edition) — includes an independent **X iOS UI (2026 redesign)** toggle, 8 Snapchat+ themes (**Wicked**, **Cotton Candy**, **Black Cherry**, **Lavender Field**, **Midnight**, **Mint**, **Sunset**, **Blush**), plus independent **Liquid Glass** and **Noisy texture** toggles for NewX.
 
           Add directly to Morphe Manager: https://morphe.software/add-source?github=${{ github.repository }}"
 

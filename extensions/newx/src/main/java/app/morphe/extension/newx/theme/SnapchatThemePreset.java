@@ -306,10 +306,68 @@ public enum SnapchatThemePreset {
     private static final int ALPHA_LIQUID_GLASS_CHROME_LIGHT = 0xB8;
     private static final int ALPHA_LIQUID_GLASS_ELEVATED_DARK = 0xC4;
     private static final int ALPHA_LIQUID_GLASS_ELEVATED_LIGHT = 0xD2;
+    // X iOS 2026 Liquid Glass redesign: ultra-clear floating tab capsule & chrome translucency,
+    // specular capsule rim, and delicate hairline post dividers.
+    private static final int ALPHA_IOS_GLASS_SURFACE_DARK = 0x5C;
+    private static final int ALPHA_IOS_GLASS_SURFACE_LIGHT = 0x6E;
+    private static final int ALPHA_IOS_TRANSLUCENT_DARK = 0x78;
+    private static final int ALPHA_IOS_TRANSLUCENT_LIGHT = 0x8C;
+    private static final int ALPHA_IOS_CHROME_DARK = 0x8A;
+    private static final int ALPHA_IOS_CHROME_LIGHT = 0x9C;
+    private static final int ALPHA_IOS_ELEVATED_DARK = 0xB8;
+    private static final int ALPHA_IOS_ELEVATED_LIGHT = 0xCC;
+    private static final int ALPHA_IOS_HAIRLINE_DIVIDER_DARK = 0x22;
+    private static final int ALPHA_IOS_HAIRLINE_DIVIDER_LIGHT = 0x1A;
     private static final int ALPHA_LIGHT_GLASS_SHADOW = 0x26;
     private static final int ALPHA_DARK_GLASS_SHADOW = 0x50;
     private static final int ALPHA_LIQUID_LIGHT_GLASS_SHADOW = 0x36;
     private static final int ALPHA_LIQUID_DARK_GLASS_SHADOW = 0x70;
+
+    /** Authentic X for iOS (Dec 2026) native palette variants for Default and Dim modes. */
+    public static final Variant IOS_DEFAULT_LIGHT = new Variant(
+            /* primary */ 0xFF1D9BF0,
+            /* onPrimary */ 0xFFFFFFFF,
+            /* link */ 0xFF1D9BF0,
+            /* primaryText */ 0xFF0F1419,
+            /* secondaryText */ 0xFF536471,
+            /* surface */ 0xFFFFFFFF,
+            /* elevated */ 0xFFF2F4F7,
+            /* variant */ 0xFFEFF3F4,
+            /* chrome */ 0xFFF7F9FA,
+            /* unread */ 0xFFE8F5FD,
+            /* divider */ 0xFFEFF3F4,
+            /* outline */ 0xFFCFD9DE
+    );
+
+    public static final Variant IOS_DEFAULT_DARK = new Variant(
+            /* primary */ 0xFF1D9BF0,
+            /* onPrimary */ 0xFFFFFFFF,
+            /* link */ 0xFF1D9BF0,
+            /* primaryText */ 0xFFE7E9EA,
+            /* secondaryText */ 0xFF71767B,
+            /* surface */ 0xFF000000,
+            /* elevated */ 0xFF16181C,
+            /* variant */ 0xFF1D1F23,
+            /* chrome */ 0xFF0C0E12,
+            /* unread */ 0xFF0D2538,
+            /* divider */ 0xFF2F3336,
+            /* outline */ 0xFF3E4144
+    );
+
+    public static final Variant IOS_DIM_DARK = new Variant(
+            /* primary */ 0xFF1D9BF0,
+            /* onPrimary */ 0xFFFFFFFF,
+            /* link */ 0xFF1D9BF0,
+            /* primaryText */ 0xFFF7F9F9,
+            /* secondaryText */ 0xFF8B98A5,
+            /* surface */ 0xFF15202B,
+            /* elevated */ 0xFF1E2732,
+            /* variant */ 0xFF22303C,
+            /* chrome */ 0xFF15202B,
+            /* unread */ 0xFF1A3248,
+            /* divider */ 0xFF38444D,
+            /* outline */ 0xFF4B5B67
+    );
 
     private final String id;
     private final Variant light;
@@ -357,38 +415,58 @@ public enum SnapchatThemePreset {
 
     /** Resolves one of the 17 Compose Horizon palette tokens as 0xAARRGGBB. */
     public int paletteColor(int token, boolean isDark, boolean liquidGlass) {
-        Variant v = variant(isDark);
+        return paletteColor(token, isDark, liquidGlass, false);
+    }
+
+    /** Resolves one of the 17 Compose Horizon palette tokens with optional Liquid Glass & X iOS UI. */
+    public int paletteColor(int token, boolean isDark, boolean liquidGlass, boolean iosUi) {
+        return variantPaletteColor(variant(isDark), token, isDark, liquidGlass, iosUi);
+    }
+
+    /** Shared 17-token resolver for any {@link Variant} (Snapchat+ preset or iOS native variant). */
+    public static int variantPaletteColor(
+            Variant v,
+            int token,
+            boolean isDark,
+            boolean liquidGlass,
+            boolean iosUi
+    ) {
+        boolean glass = liquidGlass || iosUi;
         return switch (token) {
             case DynamicColorPalette.PRIMARY -> v.primary;
             case DynamicColorPalette.LINK -> v.link;
             case DynamicColorPalette.PRIMARY_TEXT -> v.primaryText;
             case DynamicColorPalette.SECONDARY_TEXT, DynamicColorPalette.TERTIARY -> v.secondaryText;
             case DynamicColorPalette.ON_PRIMARY -> v.onPrimary;
-            case DynamicColorPalette.DIVIDER -> v.divider;
-            case DynamicColorPalette.BORDER -> liquidGlass ? liquidGlassBorder(v, isDark) : v.divider;
+            case DynamicColorPalette.DIVIDER -> iosUi ? iosHairlineDivider(v.divider, isDark) : v.divider;
+            case DynamicColorPalette.BORDER -> glass ? glassBorder(v.primary, isDark, iosUi) : v.divider;
             case DynamicColorPalette.CELL_BACKGROUND, DynamicColorPalette.APP_BACKGROUND -> v.surface;
             case DynamicColorPalette.CELL_BACKGROUND_TRANSLUCENT -> withAlpha(
                     v.elevated,
-                    liquidGlass
-                            ? (isDark ? ALPHA_LIQUID_GLASS_TRANSLUCENT_DARK : ALPHA_LIQUID_GLASS_TRANSLUCENT_LIGHT)
-                            : ALPHA_STANDARD_TRANSLUCENT
+                    iosUi
+                            ? (isDark ? ALPHA_IOS_TRANSLUCENT_DARK : ALPHA_IOS_TRANSLUCENT_LIGHT)
+                            : (liquidGlass
+                                    ? (isDark ? ALPHA_LIQUID_GLASS_TRANSLUCENT_DARK : ALPHA_LIQUID_GLASS_TRANSLUCENT_LIGHT)
+                                    : ALPHA_STANDARD_TRANSLUCENT)
             );
             case DynamicColorPalette.HIGHLIGHT_BACKGROUND, DynamicColorPalette.TOMBSTONE ->
-                    liquidGlass
+                    glass
                             ? withAlpha(
                                     blendArgb(v.elevated, v.primary, isDark ? 0.08f : 0.05f),
-                                    isDark ? ALPHA_LIQUID_GLASS_ELEVATED_DARK : ALPHA_LIQUID_GLASS_ELEVATED_LIGHT
+                                    iosUi
+                                            ? (isDark ? ALPHA_IOS_ELEVATED_DARK : ALPHA_IOS_ELEVATED_LIGHT)
+                                            : (isDark ? ALPHA_LIQUID_GLASS_ELEVATED_DARK : ALPHA_LIQUID_GLASS_ELEVATED_LIGHT)
                             )
                             : v.elevated;
             case DynamicColorPalette.UNREAD -> v.unread;
             case DynamicColorPalette.GLASS_BORDER ->
-                    liquidGlass ? liquidGlassBorder(v, isDark) : v.outline;
+                    glass ? glassBorder(v.primary, isDark, iosUi) : v.outline;
             case DynamicColorPalette.GLASS_BACKGROUND ->
-                    liquidGlass
-                            ? liquidGlassSurface(v.chrome, v.primary, isDark)
+                    glass
+                            ? glassSurface(v.chrome, v.primary, isDark, iosUi)
                             : withAlpha(v.chrome, ALPHA_STANDARD_GLASS);
             case DynamicColorPalette.GLASS_SHADOW ->
-                    (liquidGlass
+                    (glass
                             ? (isDark ? ALPHA_LIQUID_DARK_GLASS_SHADOW : ALPHA_LIQUID_LIGHT_GLASS_SHADOW)
                             : (isDark ? ALPHA_DARK_GLASS_SHADOW : ALPHA_LIGHT_GLASS_SHADOW)) << 24;
             default -> throw new IllegalArgumentException("Unknown NewX dynamic color token: " + token);
@@ -397,56 +475,94 @@ public enum SnapchatThemePreset {
 
     /** Resolves the XDS chrome background (top bar / bottom nav Haze surface) as 0xAARRGGBB. */
     public int chromeBackground(boolean isDark, boolean liquidGlass) {
-        Variant v = variant(isDark);
-        if (!liquidGlass) return v.chrome;
+        return chromeBackground(isDark, liquidGlass, false);
+    }
+
+    /** Resolves the XDS chrome background with optional Liquid Glass and X iOS UI translucency. */
+    public int chromeBackground(boolean isDark, boolean liquidGlass, boolean iosUi) {
+        return variantChromeBackground(variant(isDark), isDark, liquidGlass, iosUi);
+    }
+
+    public static int variantChromeBackground(
+            Variant v,
+            boolean isDark,
+            boolean liquidGlass,
+            boolean iosUi
+    ) {
+        if (!liquidGlass && !iosUi) return v.chrome;
         int tinted = blendArgb(v.chrome, v.primary, isDark ? 0.08f : 0.05f);
-        return withAlpha(
-                tinted,
-                isDark ? ALPHA_LIQUID_GLASS_CHROME_DARK : ALPHA_LIQUID_GLASS_CHROME_LIGHT
-        );
+        int alpha = iosUi
+                ? (isDark ? ALPHA_IOS_CHROME_DARK : ALPHA_IOS_CHROME_LIGHT)
+                : (isDark ? ALPHA_LIQUID_GLASS_CHROME_DARK : ALPHA_LIQUID_GLASS_CHROME_LIGHT);
+        return withAlpha(tinted, alpha);
     }
 
     /** Resolves one tone from NewX's 13-step accent ramp (0 = lightest, 12 = darkest). */
     public int accentTone(int tone, boolean isDark) {
+        return accentToneForColor(variant(isDark).primary, tone);
+    }
+
+    /** Computes a 13-step tonal ramp around any anchor primary ARGB color. */
+    public static int accentToneForColor(int primaryArgb, int tone) {
         if (tone < 0 || tone >= ACCENT_RAMP_SHIFTS.length) {
             throw new IllegalArgumentException("Unknown NewX accent tone: " + tone);
         }
-        int base = variant(isDark).primary;
         float shift = ACCENT_RAMP_SHIFTS[tone];
-        if (shift > 0f) return blendArgb(base, 0xFFFFFFFF, shift);
-        if (shift < 0f) return blendArgb(base, 0xFF000000, -shift);
-        return base;
+        if (shift > 0f) return blendArgb(primaryArgb, 0xFFFFFFFF, shift);
+        if (shift < 0f) return blendArgb(primaryArgb, 0xFF000000, -shift);
+        return primaryArgb;
     }
 
     /** Builds a luminous frosted liquid-glass surface color for any base surface & accent. */
     public static int liquidGlassSurface(int baseSurface, int accent, boolean isDark) {
-        int lifted = isDark
-                ? blendArgb(blendArgb(baseSurface, 0xFFFFFFFF, 0.10f), accent, 0.09f)
-                : blendArgb(blendArgb(baseSurface, 0xFFFFFFFF, 0.28f), accent, 0.05f);
-        return withAlpha(
-                lifted,
-                isDark ? ALPHA_LIQUID_GLASS_SURFACE_DARK : ALPHA_LIQUID_GLASS_SURFACE_LIGHT
-        );
+        return glassSurface(baseSurface, accent, isDark, false);
     }
 
-    /** Builds a luminous specular rim highlight for Liquid Glass borders. */
+    public static int glassSurface(int baseSurface, int accent, boolean isDark, boolean iosUi) {
+        int lifted = isDark
+                ? blendArgb(blendArgb(baseSurface, 0xFFFFFFFF, iosUi ? 0.14f : 0.10f), accent, iosUi ? 0.06f : 0.09f)
+                : blendArgb(blendArgb(baseSurface, 0xFFFFFFFF, iosUi ? 0.34f : 0.28f), accent, 0.04f);
+        int alpha = iosUi
+                ? (isDark ? ALPHA_IOS_GLASS_SURFACE_DARK : ALPHA_IOS_GLASS_SURFACE_LIGHT)
+                : (isDark ? ALPHA_LIQUID_GLASS_SURFACE_DARK : ALPHA_LIQUID_GLASS_SURFACE_LIGHT);
+        return withAlpha(lifted, alpha);
+    }
+
+    /** Builds a luminous specular rim highlight for Liquid Glass & iOS glass capsule borders. */
     public static int liquidGlassBorder(Variant v, boolean isDark) {
         return liquidGlassBorder(v.primary, isDark);
     }
 
     public static int liquidGlassBorder(int accent, boolean isDark) {
-        int rim = blendArgb(0xFFFFFFFF, accent, isDark ? 0.24f : 0.16f);
-        return withAlpha(rim, isDark ? 0x6E : 0x99);
+        return glassBorder(accent, isDark, false);
     }
 
-    /** Translucent frosted chrome tint for Liquid Glass on non-preset (Material You / Contrast) themes. */
+    public static int glassBorder(int accent, boolean isDark, boolean iosUi) {
+        int rim = blendArgb(0xFFFFFFFF, accent, iosUi ? (isDark ? 0.14f : 0.10f) : (isDark ? 0.24f : 0.16f));
+        int alpha = iosUi ? (isDark ? 0x7A : 0xB2) : (isDark ? 0x6E : 0x99);
+        return withAlpha(rim, alpha);
+    }
+
+    /** Translucent frosted chrome tint for Liquid Glass / X iOS UI on non-preset themes. */
     public static int liquidGlassChrome(int baseSurface, boolean isDark) {
+        return chromeGlass(baseSurface, isDark, false);
+    }
+
+    public static int chromeGlass(int baseSurface, boolean isDark, boolean iosUi) {
         int lifted = isDark
-                ? blendArgb(baseSurface, 0xFFFFFFFF, 0.07f)
-                : blendArgb(baseSurface, 0xFFFFFFFF, 0.22f);
+                ? blendArgb(baseSurface, 0xFFFFFFFF, iosUi ? 0.09f : 0.07f)
+                : blendArgb(baseSurface, 0xFFFFFFFF, iosUi ? 0.28f : 0.22f);
+        int alpha = iosUi
+                ? (isDark ? ALPHA_IOS_CHROME_DARK : ALPHA_IOS_CHROME_LIGHT)
+                : (isDark ? ALPHA_LIQUID_GLASS_CHROME_DARK : ALPHA_LIQUID_GLASS_CHROME_LIGHT);
+        return withAlpha(lifted, alpha);
+    }
+
+    /** Delicate iOS-style hairline timeline divider. */
+    public static int iosHairlineDivider(int baseDivider, boolean isDark) {
         return withAlpha(
-                lifted,
-                isDark ? ALPHA_LIQUID_GLASS_CHROME_DARK : ALPHA_LIQUID_GLASS_CHROME_LIGHT
+                baseDivider,
+                isDark ? ALPHA_IOS_HAIRLINE_DIVIDER_DARK : ALPHA_IOS_HAIRLINE_DIVIDER_LIGHT
         );
     }
 

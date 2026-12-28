@@ -6,17 +6,20 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 
 import java.util.WeakHashMap;
@@ -25,6 +28,9 @@ import java.util.WeakHashMap;
  * Lightweight, non-interactive {@link android.view.ViewOverlay} renderer for NewX appearance
  * effects:
  * <ul>
+ *     <li><b>X iOS UI (2026 redesign)</b> ({@code newx.theme.ios_ui}): edge-to-edge transparent
+ *     system bars, floating bottom glass capsule specular rim & soft halo framing, and API 31+
+ *     window blur on sheets.</li>
  *     <li><b>Noisy texture</b> ({@code newx.theme.noisy_texture}): seamless tileable monochrome
  *     film-grain noise overlaid across the app surface without intercepting touches or layout.</li>
  *     <li><b>Liquid Glass</b> ({@code newx.theme.liquid_glass}): delicate luminous specular edge
@@ -86,9 +92,12 @@ public final class SurfaceEffectsOverlay {
         installed = true;
     }
 
-    /** Applies OS window backdrop blur on API 31+ dialogs/sheets when Liquid Glass is active. */
+    /** Applies OS window backdrop blur on API 31+ dialogs/sheets when Liquid Glass or X iOS UI is active. */
     public static void applyDialogWindowBlur(Window window) {
-        if (window == null || !DynamicColorPalette.isLiquidGlassEnabled()) return;
+        if (window == null) return;
+        if (!DynamicColorPalette.isLiquidGlassEnabled() && !DynamicColorPalette.isIosUiEnabled()) {
+            return;
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             try {
                 window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
@@ -107,13 +116,18 @@ public final class SurfaceEffectsOverlay {
         View decorView = window.getDecorView();
         if (decorView == null) return;
 
+        boolean iosUi = DynamicColorPalette.isIosUiEnabled();
         boolean noisyTexture = DynamicColorPalette.isNoisyTextureEnabled();
         boolean liquidGlass = DynamicColorPalette.isLiquidGlassEnabled();
         SnapchatThemePreset preset = DynamicColorPalette.activePreset();
         boolean hasAmbientGlaze = preset != null
                 && (preset.ambientTopTint() != 0 || preset.ambientBottomTint() != 0);
 
-        if (!noisyTexture && !liquidGlass && !hasAmbientGlaze) {
+        if (iosUi) {
+            applyEdgeToEdgeSystemBars(window);
+        }
+
+        if (!iosUi && !noisyTexture && !liquidGlass && !hasAmbientGlaze) {
             detachActivity(activity);
             return;
         }
@@ -124,33 +138,68 @@ public final class SurfaceEffectsOverlay {
                 : TwitterTheme.accent(activity).primaryColor();
         int topTint = hasAmbientGlaze ? preset.ambientTopTint() : 0;
         int bottomTint = hasAmbientGlaze ? preset.ambientBottomTint() : 0;
+        int bottomInsetPx = resolveBottomSystemInset(decorView);
 
         Attachment attachment = ATTACHMENTS.get(activity);
         if (attachment == null || attachment.decorView != decorView) {
             detachActivity(activity);
             EffectDrawable drawable = new EffectDrawable(
+                    iosUi,
                     noisyTexture,
                     liquidGlass,
                     isDark,
                     accent,
                     topTint,
                     bottomTint,
-                    activity.getResources().getDisplayMetrics().density
+                    activity.getResources().getDisplayMetrics().density,
+                    bottomInsetPx
             );
             drawable.setBounds(0, 0, decorView.getWidth(), decorView.getHeight());
             decorView.getOverlay().add(drawable);
 
             View.OnLayoutChangeListener listener = (v, left, top, right, bottom, ol, ot, or, ob) -> {
+                drawable.setBottomInset(resolveBottomSystemInset(v));
                 drawable.setBounds(0, 0, right - left, bottom - top);
                 drawable.invalidateSelf();
             };
             decorView.addOnLayoutChangeListener(listener);
             ATTACHMENTS.put(activity, new Attachment(decorView, drawable, listener));
         } else {
-            attachment.drawable.update(noisyTexture, liquidGlass, isDark, accent, topTint, bottomTint);
+            attachment.drawable.update(
+                    iosUi,
+                    noisyTexture,
+                    liquidGlass,
+                    isDark,
+                    accent,
+                    topTint,
+                    bottomTint,
+                    bottomInsetPx
+            );
             attachment.drawable.setBounds(0, 0, decorView.getWidth(), decorView.getHeight());
             decorView.invalidate();
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void applyEdgeToEdgeSystemBars(Window window) {
+        try {
+            window.setNavigationBarContrastEnforced(false);
+            window.setStatusBarColor(Color.TRANSPARENT);
+            window.setNavigationBarColor(Color.TRANSPARENT);
+        } catch (RuntimeException ignored) {
+            // Keep host window configuration intact on ROMs that restrict bar color changes.
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static int resolveBottomSystemInset(View view) {
+        if (view == null) return 0;
+        WindowInsets insets = view.getRootWindowInsets();
+        if (insets == null) return 0;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+        }
+        return insets.getSystemWindowInsetBottom();
     }
 
     private static void detachActivity(Activity activity) {
@@ -220,64 +269,89 @@ public final class SurfaceEffectsOverlay {
         private final Paint ambientPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint glassSheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint glassRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint iosCapsuleFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint iosCapsuleRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF iosCapsuleRect = new RectF();
         private final float density;
 
+        private boolean iosUi;
         private boolean noisyTexture;
         private boolean liquidGlass;
         private boolean isDark;
         private int accent;
         private int ambientTopTint;
         private int ambientBottomTint;
+        private int bottomInsetPx;
         private int cachedHeight = -1;
         private int cachedWidth = -1;
 
         EffectDrawable(
+                boolean iosUi,
                 boolean noisyTexture,
                 boolean liquidGlass,
                 boolean isDark,
                 int accent,
                 int ambientTopTint,
                 int ambientBottomTint,
-                float density
+                float density,
+                int bottomInsetPx
         ) {
             this.density = density > 0f ? density : 1f;
+            this.iosUi = iosUi;
             this.noisyTexture = noisyTexture;
             this.liquidGlass = liquidGlass;
             this.isDark = isDark;
             this.accent = accent;
             this.ambientTopTint = ambientTopTint;
             this.ambientBottomTint = ambientBottomTint;
+            this.bottomInsetPx = Math.max(0, bottomInsetPx);
 
             // Keep pixel grain crisp rather than blurred when repeated.
             this.noisePaint.setFilterBitmap(false);
             this.noisePaint.setDither(false);
+            this.iosCapsuleRimPaint.setStyle(Paint.Style.STROKE);
             if (noisyTexture) {
                 ensureNoiseShader();
             }
         }
 
+        void setBottomInset(int bottomInsetPx) {
+            int clamped = Math.max(0, bottomInsetPx);
+            if (this.bottomInsetPx != clamped) {
+                this.bottomInsetPx = clamped;
+                this.cachedHeight = -1;
+            }
+        }
+
         void update(
+                boolean iosUi,
                 boolean noisyTexture,
                 boolean liquidGlass,
                 boolean isDark,
                 int accent,
                 int ambientTopTint,
-                int ambientBottomTint
+                int ambientBottomTint,
+                int bottomInsetPx
         ) {
-            boolean changed = this.noisyTexture != noisyTexture
+            int clampedInset = Math.max(0, bottomInsetPx);
+            boolean changed = this.iosUi != iosUi
+                    || this.noisyTexture != noisyTexture
                     || this.liquidGlass != liquidGlass
                     || this.isDark != isDark
                     || this.accent != accent
                     || this.ambientTopTint != ambientTopTint
-                    || this.ambientBottomTint != ambientBottomTint;
+                    || this.ambientBottomTint != ambientBottomTint
+                    || this.bottomInsetPx != clampedInset;
             if (!changed) return;
 
+            this.iosUi = iosUi;
             this.noisyTexture = noisyTexture;
             this.liquidGlass = liquidGlass;
             this.isDark = isDark;
             this.accent = accent;
             this.ambientTopTint = ambientTopTint;
             this.ambientBottomTint = ambientBottomTint;
+            this.bottomInsetPx = clampedInset;
             if (noisyTexture) {
                 ensureNoiseShader();
             }
@@ -318,14 +392,15 @@ public final class SurfaceEffectsOverlay {
                 ambientPaint.setShader(null);
             }
 
-            if (liquidGlass) {
+            boolean glass = liquidGlass || iosUi;
+            if (glass) {
                 int specularTop = SnapchatThemePreset.withAlpha(
-                        SnapchatThemePreset.blendArgb(0xFFFFFFFF, accent, 0.18f),
-                        isDark ? 0x1E : 0x30
+                        SnapchatThemePreset.blendArgb(0xFFFFFFFF, accent, iosUi ? 0.10f : 0.18f),
+                        iosUi ? (isDark ? 0x24 : 0x38) : (isDark ? 0x1E : 0x30)
                 );
                 int specularBottom = SnapchatThemePreset.withAlpha(
-                        SnapchatThemePreset.blendArgb(0xFFFFFFFF, accent, 0.24f),
-                        isDark ? 0x18 : 0x26
+                        SnapchatThemePreset.blendArgb(0xFFFFFFFF, accent, iosUi ? 0.14f : 0.24f),
+                        iosUi ? (isDark ? 0x20 : 0x2E) : (isDark ? 0x18 : 0x26)
                 );
                 glassSheenPaint.setShader(new LinearGradient(
                         0f, 0f, 0f, height,
@@ -334,8 +409,8 @@ public final class SurfaceEffectsOverlay {
                         Shader.TileMode.CLAMP
                 ));
                 int rimEdge = SnapchatThemePreset.withAlpha(
-                        SnapchatThemePreset.blendArgb(0xFFFFFFFF, accent, 0.20f),
-                        isDark ? 0x42 : 0x64
+                        SnapchatThemePreset.blendArgb(0xFFFFFFFF, accent, iosUi ? 0.12f : 0.20f),
+                        iosUi ? (isDark ? 0x58 : 0x7E) : (isDark ? 0x42 : 0x64)
                 );
                 glassRimPaint.setShader(new LinearGradient(
                         0f, 0f, width, 0f,
@@ -346,6 +421,49 @@ public final class SurfaceEffectsOverlay {
             } else {
                 glassSheenPaint.setShader(null);
                 glassRimPaint.setShader(null);
+            }
+
+            if (iosUi) {
+                float horizontalMargin = 14f * density;
+                float capsuleHeight = 56f * density;
+                float bottomMargin = Math.max(bottomInsetPx, Math.round(10f * density)) + 6f * density;
+                float bottom = height - bottomMargin;
+                float top = bottom - capsuleHeight;
+                iosCapsuleRect.set(horizontalMargin, top, width - horizontalMargin, bottom);
+
+                int topHighlight = SnapchatThemePreset.withAlpha(
+                        0xFFFFFFFF,
+                        isDark ? 0x1C : 0x3A
+                );
+                int bottomTintGlass = SnapchatThemePreset.withAlpha(
+                        SnapchatThemePreset.blendArgb(isDark ? 0xFF14181F : 0xFFFFFFFF, accent, 0.08f),
+                        isDark ? 0x16 : 0x1E
+                );
+                iosCapsuleFillPaint.setShader(new LinearGradient(
+                        0f, top, 0f, bottom,
+                        new int[]{topHighlight, 0x00FFFFFF, bottomTintGlass},
+                        new float[]{0.0f, 0.45f, 1.0f},
+                        Shader.TileMode.CLAMP
+                ));
+
+                int rimTop = SnapchatThemePreset.withAlpha(
+                        SnapchatThemePreset.blendArgb(0xFFFFFFFF, accent, 0.12f),
+                        isDark ? 0x66 : 0x9E
+                );
+                int rimBottom = SnapchatThemePreset.withAlpha(
+                        0xFFFFFFFF,
+                        isDark ? 0x24 : 0x44
+                );
+                iosCapsuleRimPaint.setStrokeWidth(Math.max(1f, 1.1f * density));
+                iosCapsuleRimPaint.setShader(new LinearGradient(
+                        0f, top, 0f, bottom,
+                        new int[]{rimTop, rimBottom},
+                        null,
+                        Shader.TileMode.CLAMP
+                ));
+            } else {
+                iosCapsuleFillPaint.setShader(null);
+                iosCapsuleRimPaint.setShader(null);
             }
         }
 
@@ -358,11 +476,16 @@ public final class SurfaceEffectsOverlay {
             if (ambientPaint.getShader() != null) {
                 canvas.drawRect(bounds, ambientPaint);
             }
-            if (liquidGlass && glassSheenPaint.getShader() != null) {
+            if ((liquidGlass || iosUi) && glassSheenPaint.getShader() != null) {
                 canvas.drawRect(bounds, glassSheenPaint);
                 // Hairline specular glass refraction rim along the top viewport edge.
                 float rimHeight = Math.max(1f, density);
                 canvas.drawRect(bounds.left, bounds.top, bounds.right, bounds.top + rimHeight, glassRimPaint);
+            }
+            if (iosUi && iosCapsuleFillPaint.getShader() != null && iosCapsuleRect.width() > 0f) {
+                float cornerRadius = iosCapsuleRect.height() * 0.5f;
+                canvas.drawRoundRect(iosCapsuleRect, cornerRadius, cornerRadius, iosCapsuleFillPaint);
+                canvas.drawRoundRect(iosCapsuleRect, cornerRadius, cornerRadius, iosCapsuleRimPaint);
             }
             if (noisyTexture) {
                 ensureNoiseShader();

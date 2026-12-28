@@ -39,6 +39,7 @@ public final class DynamicColorPalette {
 
     private static final String DYNAMIC_LIKE_SETTING = "newx.theme.dynamic_like";
     private static final String THEME_SETTING = "newx.theme.dark_style";
+    private static final String IOS_UI_SETTING = "newx.theme.ios_ui";
     private static final String LIQUID_GLASS_SETTING = "newx.theme.liquid_glass";
     private static final String NOISY_TEXTURE_SETTING = "newx.theme.noisy_texture";
     private static final String THEME_DEFAULT = "default";
@@ -106,18 +107,23 @@ public final class DynamicColorPalette {
     }
 
     public static boolean isSupported() {
-        return activePreset() != null || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
+        return activePreset() != null || isIosUiEnabled() || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
     }
 
     public static boolean isEnabled() {
         SurfaceEffectsOverlay.install(Utils.getContext());
-        if (activePreset() != null) return true;
+        if (activePreset() != null || isIosUiEnabled()) return true;
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !useDimTheme() && !useDefaultTheme();
     }
 
     /** Returns the selected Snapchat+ theme preset, or {@code null} for system/classic themes. */
     public static SnapchatThemePreset activePreset() {
         return SnapchatThemePreset.fromId(themeStyle());
+    }
+
+    /** Whether the independent X iOS UI (Dec 2026 Liquid Glass redesign) toggle is enabled. */
+    public static boolean isIosUiEnabled() {
+        return SettingsRegistry.getBooleanOrDefault(IOS_UI_SETTING, false);
     }
 
     /** Whether the independent Liquid Glass appearance option is enabled. */
@@ -128,6 +134,22 @@ public final class DynamicColorPalette {
     /** Whether the independent Noisy Texture (film grain) appearance option is enabled. */
     public static boolean isNoisyTextureEnabled() {
         return SettingsRegistry.getBooleanOrDefault(NOISY_TEXTURE_SETTING, false);
+    }
+
+    /**
+     * Returns a static iOS 2026 variant when X iOS UI is enabled on a static/pre-API-31 theme
+     * (Default, Dim, or Material You/Contrast on Android < 12), or {@code null} when a preset or
+     * live Android 12+ Material You resources should drive colors.
+     */
+    private static SnapchatThemePreset.Variant staticIosVariant(boolean dark) {
+        if (!isIosUiEnabled() || activePreset() != null) return null;
+        if (useDimTheme()) {
+            return dark ? SnapchatThemePreset.IOS_DIM_DARK : SnapchatThemePreset.IOS_DEFAULT_LIGHT;
+        }
+        if (useDefaultTheme() || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return dark ? SnapchatThemePreset.IOS_DEFAULT_DARK : SnapchatThemePreset.IOS_DEFAULT_LIGHT;
+        }
+        return null;
     }
 
     /** Whether the theme chooser selected Material You system surfaces. */
@@ -166,8 +188,8 @@ public final class DynamicColorPalette {
 
     /**
      * Supplies the XDS dark-surface color used by transparent chrome and its haze tint. Snapchat+
-     * presets use their curated chrome surface (translucent when Liquid Glass is on); Material
-     * You follows the dynamic surface; high contrast is pure black; Dim keeps the classic dim blue.
+     * presets and X iOS UI use their curated frosted chrome surface; Material You follows the
+     * dynamic surface; high contrast is pure black; Dim keeps the classic dim blue.
      */
     public static long xdsChromeBackground(long originalColor) {
         Context context = Utils.getContext();
@@ -176,26 +198,35 @@ public final class DynamicColorPalette {
         }
 
         boolean liquidGlass = isLiquidGlassEnabled();
+        boolean iosUi = isIosUiEnabled();
+        boolean dark = TwitterTheme.fromContext(context).isDark();
+
         SnapchatThemePreset preset = activePreset();
         if (preset != null) {
-            boolean dark = TwitterTheme.fromContext(context).isDark();
-            return pack(preset.chromeBackground(dark, liquidGlass));
+            return pack(preset.chromeBackground(dark, liquidGlass, iosUi));
+        }
+
+        SnapchatThemePreset.Variant iosVariant = staticIosVariant(dark);
+        if (iosVariant != null) {
+            return pack(SnapchatThemePreset.variantChromeBackground(iosVariant, dark, liquidGlass, true));
         }
 
         if (useDefaultTheme()) return originalColor;
         if (useMaterialBackground()) {
             if (!isEnabled()) return originalColor;
             int surface = requiredColor(DARK_SURFACE);
-            return pack(liquidGlass ? SnapchatThemePreset.liquidGlassChrome(surface, true) : surface);
+            return pack((liquidGlass || iosUi)
+                    ? SnapchatThemePreset.chromeGlass(surface, true, iosUi)
+                    : surface);
         }
         long resolved = resolveXdsChromeBackground(
                 TwitterTheme.fromContext(context),
                 themeStyle(),
                 originalColor
         );
-        if (liquidGlass && resolved != originalColor) {
+        if ((liquidGlass || iosUi) && resolved != originalColor) {
             int argb = (int) (resolved >>> 32);
-            return pack(SnapchatThemePreset.liquidGlassChrome(argb, true));
+            return pack(SnapchatThemePreset.chromeGlass(argb, true, iosUi));
         }
         return resolved;
     }
@@ -214,15 +245,24 @@ public final class DynamicColorPalette {
     }
 
     /**
-     * Supplies the light scheme's chrome background from its constructor. Snapchat+ presets and
-     * Material You replace it with their light chrome/surface (frosted when Liquid Glass is on).
+     * Supplies the light scheme's chrome background from its constructor. Snapchat+ presets,
+     * X iOS UI, and Material You replace it with their light frosted chrome/surface.
      */
     public static long xdsSchemeBackground(boolean isLight, long originalColor) {
         if (!isLight) return originalColor;
         boolean liquidGlass = isLiquidGlassEnabled();
+        boolean iosUi = isIosUiEnabled();
         SnapchatThemePreset preset = activePreset();
         if (preset != null) {
-            return pack(preset.chromeBackground(false, liquidGlass));
+            return pack(preset.chromeBackground(false, liquidGlass, iosUi));
+        }
+        SnapchatThemePreset.Variant iosVariant = staticIosVariant(false);
+        if (iosVariant != null) {
+            return pack(SnapchatThemePreset.variantChromeBackground(iosVariant, false, liquidGlass, true));
+        }
+        if (iosUi && isEnabled()) {
+            int surface = useMaterialBackground() ? requiredColor(LIGHT_SURFACE) : CONTRAST_LIGHT_BACKGROUND;
+            return pack(SnapchatThemePreset.chromeGlass(surface, false, true));
         }
         if (!useMaterialBackground() || !isEnabled()) return originalColor;
         Context context = Utils.getContext();
@@ -235,9 +275,15 @@ public final class DynamicColorPalette {
     }
 
     public static long light(int token) {
+        boolean liquidGlass = isLiquidGlassEnabled();
+        boolean iosUi = isIosUiEnabled();
         SnapchatThemePreset preset = activePreset();
         if (preset != null) {
-            return pack(preset.paletteColor(token, false, isLiquidGlassEnabled()));
+            return pack(preset.paletteColor(token, false, liquidGlass, iosUi));
+        }
+        SnapchatThemePreset.Variant iosVariant = staticIosVariant(false);
+        if (iosVariant != null) {
+            return pack(SnapchatThemePreset.variantPaletteColor(iosVariant, token, false, liquidGlass, true));
         }
         requireSupported();
         requireDynamicTheme();
@@ -247,12 +293,18 @@ public final class DynamicColorPalette {
 
     /**
      * The DIM factory resolves through the same chooser-owned background family as LIGHTS_OUT.
-     * The static Dim theme never reaches this method: its guard keeps the native palette.
+     * The static Dim theme never reaches this method unless X iOS UI is active.
      */
     public static long dark(int token) {
+        boolean liquidGlass = isLiquidGlassEnabled();
+        boolean iosUi = isIosUiEnabled();
         SnapchatThemePreset preset = activePreset();
         if (preset != null) {
-            return pack(preset.paletteColor(token, true, isLiquidGlassEnabled()));
+            return pack(preset.paletteColor(token, true, liquidGlass, iosUi));
+        }
+        SnapchatThemePreset.Variant iosVariant = staticIosVariant(true);
+        if (iosVariant != null) {
+            return pack(SnapchatThemePreset.variantPaletteColor(iosVariant, token, true, liquidGlass, true));
         }
         requireSupported();
         requireDynamicTheme();
@@ -262,9 +314,15 @@ public final class DynamicColorPalette {
 
     /** LIGHTS_OUT resolves through the same chooser-owned background family as the DIM factory. */
     public static long lightsOut(int token) {
+        boolean liquidGlass = isLiquidGlassEnabled();
+        boolean iosUi = isIosUiEnabled();
         SnapchatThemePreset preset = activePreset();
         if (preset != null) {
-            return pack(preset.paletteColor(token, true, isLiquidGlassEnabled()));
+            return pack(preset.paletteColor(token, true, liquidGlass, iosUi));
+        }
+        SnapchatThemePreset.Variant iosVariant = staticIosVariant(true);
+        if (iosVariant != null) {
+            return pack(SnapchatThemePreset.variantPaletteColor(iosVariant, token, true, liquidGlass, true));
         }
         requireSupported();
         requireDynamicTheme();
@@ -274,29 +332,32 @@ public final class DynamicColorPalette {
 
     /**
      * High-contrast light backgrounds are pure white with light-gray elevation; every other
-     * token keeps the Material You role it has on the light palette (enhanced with Liquid Glass
-     * translucency and specular borders when enabled).
+     * token keeps the Material You role it has on the light palette (enhanced with Liquid Glass /
+     * X iOS UI translucency and specular borders when enabled).
      */
     static long contrastLightColor(int token) {
         boolean liquidGlass = isLiquidGlassEnabled();
+        boolean iosUi = isIosUiEnabled();
+        boolean glass = liquidGlass || iosUi;
         return switch (token) {
             case CELL_BACKGROUND, APP_BACKGROUND -> pack(CONTRAST_LIGHT_BACKGROUND);
             case CELL_BACKGROUND_TRANSLUCENT -> pack(
-                    liquidGlass
-                            ? SnapchatThemePreset.withAlpha(CONTRAST_LIGHT_ELEVATED_BACKGROUND, 0x9E)
+                    glass
+                            ? SnapchatThemePreset.withAlpha(CONTRAST_LIGHT_ELEVATED_BACKGROUND, iosUi ? 0x8C : 0x9E)
                             : CONTRAST_LIGHT_TRANSLUCENT_BACKGROUND
             );
             case HIGHLIGHT_BACKGROUND -> pack(
-                    liquidGlass
-                            ? SnapchatThemePreset.withAlpha(CONTRAST_LIGHT_ELEVATED_BACKGROUND, 0xD2)
+                    glass
+                            ? SnapchatThemePreset.withAlpha(CONTRAST_LIGHT_ELEVATED_BACKGROUND, iosUi ? 0xCC : 0xD2)
                             : CONTRAST_LIGHT_ELEVATED_BACKGROUND
             );
             case GLASS_BACKGROUND -> pack(
-                    liquidGlass
-                            ? SnapchatThemePreset.liquidGlassSurface(
+                    glass
+                            ? SnapchatThemePreset.glassSurface(
                                     CONTRAST_LIGHT_BACKGROUND,
                                     requiredColor(LIGHT_PRIMARY),
-                                    false
+                                    false,
+                                    iosUi
                             )
                             : CONTRAST_LIGHT_GLASS_BACKGROUND
             );
@@ -306,29 +367,32 @@ public final class DynamicColorPalette {
 
     /**
      * High-contrast dark backgrounds are pure black with LIGHTS_OUT elevation; every other
-     * token keeps the Material You role it has on the dark palette (enhanced with Liquid Glass
-     * translucency and specular borders when enabled).
+     * token keeps the Material You role it has on the dark palette (enhanced with Liquid Glass /
+     * X iOS UI translucency and specular borders when enabled).
      */
     static long contrastDarkColor(int token) {
         boolean liquidGlass = isLiquidGlassEnabled();
+        boolean iosUi = isIosUiEnabled();
+        boolean glass = liquidGlass || iosUi;
         return switch (token) {
             case CELL_BACKGROUND, APP_BACKGROUND -> pack(BLACK_XDS_BACKGROUND);
             case CELL_BACKGROUND_TRANSLUCENT -> pack(
-                    liquidGlass
-                            ? SnapchatThemePreset.withAlpha(CONTRAST_DARK_ELEVATED_BACKGROUND, 0x8F)
+                    glass
+                            ? SnapchatThemePreset.withAlpha(CONTRAST_DARK_ELEVATED_BACKGROUND, iosUi ? 0x78 : 0x8F)
                             : CONTRAST_DARK_TRANSLUCENT_BACKGROUND
             );
             case HIGHLIGHT_BACKGROUND -> pack(
-                    liquidGlass
-                            ? SnapchatThemePreset.withAlpha(CONTRAST_DARK_ELEVATED_BACKGROUND, 0xC4)
+                    glass
+                            ? SnapchatThemePreset.withAlpha(CONTRAST_DARK_ELEVATED_BACKGROUND, iosUi ? 0xB8 : 0xC4)
                             : CONTRAST_DARK_ELEVATED_BACKGROUND
             );
             case GLASS_BACKGROUND -> pack(
-                    liquidGlass
-                            ? SnapchatThemePreset.liquidGlassSurface(
+                    glass
+                            ? SnapchatThemePreset.glassSurface(
                                     CONTRAST_DARK_ELEVATED_BACKGROUND,
                                     requiredColor(DARK_PRIMARY),
-                                    true
+                                    true,
+                                    iosUi
                             )
                             : CONTRAST_DARK_GLASS_BACKGROUND
             );
@@ -344,8 +408,8 @@ public final class DynamicColorPalette {
     public static long xdsForeground(int role, boolean isLight, long originalColor) {
         if (!isEnabled()) return originalColor;
         SnapchatThemePreset preset = activePreset();
-        if (preset != null) {
-            SnapchatThemePreset.Variant v = preset.variant(!isLight);
+        SnapchatThemePreset.Variant v = preset != null ? preset.variant(!isLight) : staticIosVariant(!isLight);
+        if (v != null) {
             return switch (role) {
                 case XDS_FOREGROUND_PRIMARY -> pack(v.primaryText);
                 case XDS_FOREGROUND_SECONDARY, XDS_FOREGROUND_TERTIARY -> pack(v.secondaryText);
@@ -368,8 +432,8 @@ public final class DynamicColorPalette {
     public static long mediaTextColor(long originalColor) {
         if (!isEnabled()) return originalColor;
         SnapchatThemePreset preset = activePreset();
-        if (preset != null) {
-            SnapchatThemePreset.Variant v = preset.variant(true);
+        SnapchatThemePreset.Variant v = preset != null ? preset.variant(true) : staticIosVariant(true);
+        if (v != null) {
             if (originalColor == SRGB_WHITE) return pack(v.primaryText);
             if (originalColor == SRGB_HANDLE_GRAY) return pack(v.secondaryText);
             return originalColor;
@@ -394,7 +458,8 @@ public final class DynamicColorPalette {
                 || originalColor == COMPOSE_UNSPECIFIED
                 || originalColor == 0L) {
             SnapchatThemePreset preset = activePreset();
-            if (preset != null) return pack(preset.variant(true).primaryText);
+            SnapchatThemePreset.Variant v = preset != null ? preset.variant(true) : staticIosVariant(true);
+            if (v != null) return pack(v.primaryText);
             return color(DARK_ON_SURFACE);
         }
         return originalColor;
@@ -423,9 +488,10 @@ public final class DynamicColorPalette {
      */
     private static long inlineActionVariantTint(long originalColor) {
         SnapchatThemePreset preset = activePreset();
-        if (preset != null) {
-            if (originalColor == SRGB_WHITE) return pack(preset.variant(true).secondaryText);
-            return pack(preset.variant(isDarkTheme()).secondaryText);
+        boolean dark = originalColor == SRGB_WHITE || isDarkTheme();
+        SnapchatThemePreset.Variant v = preset != null ? preset.variant(dark) : staticIosVariant(dark);
+        if (v != null) {
+            return pack(v.secondaryText);
         }
         if (originalColor == SRGB_WHITE) return color(DARK_ON_SURFACE_VARIANT);
         return dynamicColor(isDarkTheme(), LIGHT_ON_SURFACE_VARIANT, DARK_ON_SURFACE_VARIANT);
@@ -445,9 +511,11 @@ public final class DynamicColorPalette {
     /** Uses active preset primary or Material 3 primary for selected action icons. */
     public static long inlineActionActiveTint(long originalColor) {
         if (!isLikeThemingEnabled()) return originalColor;
+        boolean dark = isDarkTheme();
         SnapchatThemePreset preset = activePreset();
-        if (preset != null) return pack(preset.variant(isDarkTheme()).primary);
-        return dynamicColor(isDarkTheme(), LIGHT_PRIMARY, DARK_PRIMARY);
+        SnapchatThemePreset.Variant v = preset != null ? preset.variant(dark) : staticIosVariant(dark);
+        if (v != null) return pack(v.primary);
+        return dynamicColor(dark, LIGHT_PRIMARY, DARK_PRIMARY);
     }
 
     /**
@@ -457,22 +525,26 @@ public final class DynamicColorPalette {
      */
     public static long tabTint(long originalColor) {
         if (!isEnabled()) return originalColor;
+        boolean dark = isDarkTheme();
         SnapchatThemePreset preset = activePreset();
-        if (preset != null) {
-            return withIncomingAlpha(preset.variant(isDarkTheme()).primaryText, originalColor);
+        SnapchatThemePreset.Variant v = preset != null ? preset.variant(dark) : staticIosVariant(dark);
+        if (v != null) {
+            return withIncomingAlpha(v.primaryText, originalColor);
         }
-        return tabRole(isDarkTheme(), LIGHT_ON_SURFACE, DARK_ON_SURFACE, originalColor);
+        return tabRole(dark, LIGHT_ON_SURFACE, DARK_ON_SURFACE, originalColor);
     }
 
     /** Lower-emphasis tab slots (XDS secondary) map to on-surface-variant with alpha kept. */
     public static long tabSecondaryTint(long originalColor) {
         if (!isEnabled()) return originalColor;
+        boolean dark = isDarkTheme();
         SnapchatThemePreset preset = activePreset();
-        if (preset != null) {
-            return withIncomingAlpha(preset.variant(isDarkTheme()).secondaryText, originalColor);
+        SnapchatThemePreset.Variant v = preset != null ? preset.variant(dark) : staticIosVariant(dark);
+        if (v != null) {
+            return withIncomingAlpha(v.secondaryText, originalColor);
         }
         return tabRole(
-                isDarkTheme(),
+                dark,
                 LIGHT_ON_SURFACE_VARIANT,
                 DARK_ON_SURFACE_VARIANT,
                 originalColor
@@ -545,13 +617,17 @@ public final class DynamicColorPalette {
         return accentTone(12, originalColor, enabled);
     }
 
-    /** Replaces NewX's 13-step blue ramp with the active Snapchat+ preset or Material You ramp. */
+    /** Replaces NewX's 13-step blue ramp with the active Snapchat+ preset, X iOS, or Material You ramp. */
     private static long accentTone(int tone, long originalColor, boolean enabled) {
         if (!enabled) return originalColor;
 
         SnapchatThemePreset preset = activePreset();
         if (preset != null) {
             return pack(preset.accentTone(tone, isDarkTheme()));
+        }
+        SnapchatThemePreset.Variant iosVariant = staticIosVariant(isDarkTheme());
+        if (iosVariant != null) {
+            return pack(SnapchatThemePreset.accentToneForColor(iosVariant.primary, tone));
         }
 
         String resourceName = switch (tone) {
@@ -577,24 +653,32 @@ public final class DynamicColorPalette {
 
     private static long paletteColor(int token, boolean dark) {
         boolean liquidGlass = isLiquidGlassEnabled();
+        boolean iosUi = isIosUiEnabled();
+        boolean glass = liquidGlass || iosUi;
         return switch (token) {
             case PRIMARY, LINK -> dynamicColor(dark, LIGHT_PRIMARY, DARK_PRIMARY);
             case PRIMARY_TEXT -> dynamicColor(dark, LIGHT_ON_SURFACE, DARK_ON_SURFACE);
             case SECONDARY_TEXT, TERTIARY ->
                     dynamicColor(dark, LIGHT_ON_SURFACE_VARIANT, DARK_ON_SURFACE_VARIANT);
             // Tombstone is a container background in the Compose post interstitial, not text.
-            case TOMBSTONE -> liquidGlass
+            case TOMBSTONE -> glass
                     ? colorWithAlpha(
                             dark ? DARK_SURFACE_CONTAINER_HIGH : LIGHT_SURFACE_CONTAINER_HIGH,
-                            dark ? 0xC4 : 0xD2
+                            iosUi ? (dark ? 0xB8 : 0xCC) : (dark ? 0xC4 : 0xD2)
                     )
                     : dynamicColor(dark, LIGHT_SURFACE_CONTAINER_HIGH, DARK_SURFACE_CONTAINER_HIGH);
             case ON_PRIMARY -> dynamicColor(dark, LIGHT_ON_PRIMARY, DARK_ON_PRIMARY);
-            case DIVIDER -> dynamicColor(dark, LIGHT_OUTLINE_VARIANT, DARK_OUTLINE_VARIANT);
-            case BORDER -> liquidGlass
-                    ? pack(SnapchatThemePreset.liquidGlassBorder(
-                            requiredColor(dark ? DARK_PRIMARY : LIGHT_PRIMARY),
+            case DIVIDER -> iosUi
+                    ? pack(SnapchatThemePreset.iosHairlineDivider(
+                            requiredColor(dark ? DARK_OUTLINE_VARIANT : LIGHT_OUTLINE_VARIANT),
                             dark
+                    ))
+                    : dynamicColor(dark, LIGHT_OUTLINE_VARIANT, DARK_OUTLINE_VARIANT);
+            case BORDER -> glass
+                    ? pack(SnapchatThemePreset.glassBorder(
+                            requiredColor(dark ? DARK_PRIMARY : LIGHT_PRIMARY),
+                            dark,
+                            iosUi
                     ))
                     : dynamicColor(dark, LIGHT_OUTLINE_VARIANT, DARK_OUTLINE_VARIANT);
             // Surfaces on the dark paths come from the dark style chooser; only the light palette
@@ -603,33 +687,37 @@ public final class DynamicColorPalette {
                     dynamicColor(dark, LIGHT_SURFACE, DARK_SURFACE);
             case CELL_BACKGROUND_TRANSLUCENT -> colorWithAlpha(
                     dark ? DARK_SURFACE_CONTAINER_LOW : LIGHT_SURFACE_CONTAINER_LOW,
-                    liquidGlass ? (dark ? 0x8F : 0x9E) : ALPHA_STANDARD_DIM_TRANSLUCENT
+                    iosUi
+                            ? (dark ? 0x78 : 0x8C)
+                            : (liquidGlass ? (dark ? 0x8F : 0x9E) : ALPHA_STANDARD_DIM_TRANSLUCENT)
             );
-            case HIGHLIGHT_BACKGROUND -> liquidGlass
+            case HIGHLIGHT_BACKGROUND -> glass
                     ? colorWithAlpha(
                             dark ? DARK_SURFACE_CONTAINER_HIGH : LIGHT_SURFACE_CONTAINER_HIGH,
-                            dark ? 0xC4 : 0xD2
+                            iosUi ? (dark ? 0xB8 : 0xCC) : (dark ? 0xC4 : 0xD2)
                     )
                     : dynamicColor(dark, LIGHT_SURFACE_CONTAINER_HIGH, DARK_SURFACE_CONTAINER_HIGH);
             case UNREAD -> dynamicColor(dark, LIGHT_PRIMARY_CONTAINER, DARK_PRIMARY_CONTAINER);
-            case GLASS_BORDER -> liquidGlass
-                    ? pack(SnapchatThemePreset.liquidGlassBorder(
+            case GLASS_BORDER -> glass
+                    ? pack(SnapchatThemePreset.glassBorder(
                             requiredColor(dark ? DARK_PRIMARY : LIGHT_PRIMARY),
-                            dark
+                            dark,
+                            iosUi
                     ))
                     : dynamicColor(dark, LIGHT_OUTLINE, DARK_OUTLINE);
-            case GLASS_BACKGROUND -> liquidGlass
-                    ? pack(SnapchatThemePreset.liquidGlassSurface(
+            case GLASS_BACKGROUND -> glass
+                    ? pack(SnapchatThemePreset.glassSurface(
                             requiredColor(dark ? DARK_SURFACE : LIGHT_SURFACE),
                             requiredColor(dark ? DARK_PRIMARY : LIGHT_PRIMARY),
-                            dark
+                            dark,
+                            iosUi
                     ))
                     : colorWithAlpha(
                             dark ? DARK_SURFACE : LIGHT_SURFACE,
                             ALPHA_GLASS_BACKGROUND
                     );
             case GLASS_SHADOW -> black(
-                    liquidGlass
+                    glass
                             ? (dark ? ALPHA_LIQUID_DARK_GLASS_SHADOW : ALPHA_LIQUID_LIGHT_GLASS_SHADOW)
                             : (dark ? ALPHA_DARK_GLASS_SHADOW : ALPHA_LIGHT_GLASS_SHADOW)
             );

@@ -6,7 +6,7 @@
 </h1>
 
 <p>
-    Includes 8 Snapchat+ inspired themes for NewX (<b>Wicked</b>, <b>Cotton Candy</b>, <b>Black Cherry</b>, <b>Lavender Field</b>, <b>Midnight</b>, <b>Mint</b>, <b>Sunset</b>, <b>Blush</b>) plus independent <b>Liquid Glass</b> and <b>Noisy Texture</b> options.
+    Includes 8 Snapchat+ inspired themes for NewX (<b>Wicked</b>, <b>Cotton Candy</b>, <b>Black Cherry</b>, <b>Lavender Field</b>, <b>Midnight</b>, <b>Mint</b>, <b>Sunset</b>, <b>Blush</b>) plus independent toggles for <b>X iOS UI (2026 redesign)</b>, <b>Liquid Glass</b>, and <b>Noisy Texture</b>.
 </p>
 
 </div>
@@ -27,7 +27,7 @@ Then patch Twitter, NewX or Instagram:
 1. Tap the app icon in Morphe Manager.
 2. Download original APKM file from ApkMirror. Do _not_ unsplit or modify the file, Morphe patches APKM directly.
 3. Make sure **`NewX: Theme`** is selected, wait for patching to complete, and install.
-4. Open **Settings & Privacy → Piko Settings → Appearance → Theme** to pick your Snapchat+ theme (e.g. **Wicked**) and independently toggle **Liquid Glass** and/or **Noisy texture**.
+4. Open **Settings & Privacy → Piko Settings → Appearance → Theme** to pick your Snapchat+ theme (e.g. **Wicked**) and independently toggle **X iOS UI (2026 redesign)**, **Liquid Glass**, and/or **Noisy texture**.
 
 ### Morphe CLI
 

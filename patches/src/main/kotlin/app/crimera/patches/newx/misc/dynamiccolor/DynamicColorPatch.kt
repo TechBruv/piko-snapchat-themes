@@ -228,8 +228,8 @@ val dynamicColorPatch =
         name = "NewX: Theme",
         description =
             "Chooses between the original NewX colors, Material You, high-contrast, Dim, and " +
-                "Snapchat+ inspired themes (including Wicked), with independent Liquid Glass and " +
-                "Noisy Texture options.",
+                "Snapchat+ inspired themes (including Wicked), with independent X iOS UI (2026 " +
+                "Liquid Glass redesign), Liquid Glass, and Noisy Texture toggles.",
     ) {
         unsupportedOnMount()
         compatibleWith(COMPATIBILITY_NEW_X)
@@ -260,6 +260,13 @@ val dynamicColorPatch =
                                 choice(THEME_SUNSET, "piko_newx_theme_sunset"),
                                 choice(THEME_BLUSH, "piko_newx_theme_blush"),
                             ),
+                    )
+                    toggle(
+                        id = "newx.theme.ios_ui",
+                        strings = settingStrings("piko_newx_ios_ui_title", summary = "piko_newx_ios_ui_summary"),
+                        order = 125,
+                        defaultValue = false,
+                        rebootApp = true,
                     )
                     toggle(
                         id = "newx.theme.liquid_glass",

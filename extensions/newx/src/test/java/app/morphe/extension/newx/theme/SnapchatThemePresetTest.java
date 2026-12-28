@@ -115,4 +115,40 @@ public final class SnapchatThemePresetTest {
         assertTrue("Noise tile should contain bright speckles", brightCount > 2000);
         assertTrue("Noise tile should contain dark speckles", darkCount > 2000);
     }
+
+    @Test
+    public void iosUiProducesUltraClearGlassHairlineDividersAndSupportsDefaultAndDimVariants() {
+        for (SnapchatThemePreset preset : SnapchatThemePreset.values()) {
+            for (boolean dark : new boolean[]{false, true}) {
+                int standardGlass = preset.paletteColor(DynamicColorPalette.GLASS_BACKGROUND, dark, true, false);
+                int iosGlass = preset.paletteColor(DynamicColorPalette.GLASS_BACKGROUND, dark, false, true);
+                assertTrue(
+                        "X iOS UI glass should be clearer than standard Liquid Glass for " + preset.id(),
+                        ((iosGlass >>> 24) & 0xFF) < ((standardGlass >>> 24) & 0xFF)
+                );
+
+                int normalDivider = preset.paletteColor(DynamicColorPalette.DIVIDER, dark, false, false);
+                int iosDivider = preset.paletteColor(DynamicColorPalette.DIVIDER, dark, false, true);
+                assertEquals(0xFF, (normalDivider >>> 24) & 0xFF);
+                assertTrue("X iOS UI divider must be a delicate hairline", ((iosDivider >>> 24) & 0xFF) <= 0x22);
+
+                int iosChrome = preset.chromeBackground(dark, false, true);
+                assertTrue("X iOS UI chrome should be translucent", ((iosChrome >>> 24) & 0xFF) < 0xA0);
+            }
+        }
+
+        SnapchatThemePreset.Variant[] iosStaticVariants = {
+                SnapchatThemePreset.IOS_DEFAULT_LIGHT,
+                SnapchatThemePreset.IOS_DEFAULT_DARK,
+                SnapchatThemePreset.IOS_DIM_DARK
+        };
+        for (SnapchatThemePreset.Variant variant : iosStaticVariants) {
+            boolean dark = variant != SnapchatThemePreset.IOS_DEFAULT_LIGHT;
+            for (int token = DynamicColorPalette.PRIMARY; token <= DynamicColorPalette.BORDER; token++) {
+                int color = SnapchatThemePreset.variantPaletteColor(variant, token, dark, false, true);
+                assertTrue(((color >>> 24) & 0xFF) > 0);
+            }
+            assertEquals(variant.primary, SnapchatThemePreset.accentToneForColor(variant.primary, 7));
+        }
+    }
 }

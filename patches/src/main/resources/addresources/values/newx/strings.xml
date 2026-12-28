@@ -145,7 +145,7 @@
     <string name="piko_newx_hide_premium_upsell_title">Hide premium upsell</string>
     <string name="piko_newx_hide_premium_upsell_summary">Hides the premium upgrade chip from the home top bar</string>
     <string name="piko_newx_group_theme_title">Theme</string>
-    <string name="piko_newx_group_theme_summary">Choose classic, Material You, or Snapchat+ themes, plus Liquid Glass and Noisy Texture</string>
+    <string name="piko_newx_group_theme_summary">Choose classic, Material You, or Snapchat+ themes, plus X iOS UI, Liquid Glass, and Noisy Texture</string>
     <string name="piko_newx_theme_title">Theme</string>
     <string name="piko_newx_theme_summary">Pick Default, Material You, High Contrast, Dim, or a Snapchat+ theme preset (including Wicked, Cotton Candy, Black Cherry, Lavender Field, Midnight, Mint, Sunset, and Blush).</string>
     <string name="piko_newx_theme_default">Default</string>
@@ -160,6 +160,8 @@
     <string name="piko_newx_theme_mint">Mint (Snapchat+)</string>
     <string name="piko_newx_theme_sunset">Sunset (Snapchat+)</string>
     <string name="piko_newx_theme_blush">Blush (Snapchat+)</string>
+    <string name="piko_newx_ios_ui_title">X iOS UI (2026 redesign)</string>
+    <string name="piko_newx_ios_ui_summary">Applies X\'s latest iOS Liquid Glass redesign: ultra-clear floating glass bars, rounded bottom tab capsule framing, edge-to-edge transparent system bars, and delicate hairline dividers</string>
     <string name="piko_newx_liquid_glass_title">Liquid Glass</string>
     <string name="piko_newx_liquid_glass_summary">Adds translucent frosted glass surfaces, luminous specular borders, soft depth shadows, and backdrop blur</string>
     <string name="piko_newx_noisy_texture_title">Noisy texture</string>
