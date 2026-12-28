@@ -23,7 +23,11 @@ public final class NewXSettingsHost {
      * {@code SettingsRegistry.load()}. Safe to call more than once.
      */
     public static void install() {
-        SurfaceEffectsOverlay.install(Utils.getContext());
+        try {
+            SurfaceEffectsOverlay.install(Utils.getContext());
+        } catch (RuntimeException ignored) {
+            // Plain JVM unit tests call install() without an Android runtime.
+        }
         PikoTheme.install(new NewXSettingsTheme());
         SettingsHost.install(SettingsHost.builder(NewXLogger.logger(), STRING_PREFIX)
                 .backupFilePrefix(BACKUP_FILE_PREFIX)

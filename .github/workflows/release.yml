@@ -31,9 +31,8 @@ jobs:
 
       - name: Checkout sibling libraries for composite build
         run: |
-          git clone --depth=1 https://github.com/crimera/morphe-bytecode.git ../morphe-bytecode
-          git clone --depth=1 https://github.com/crimera/piko-patches-library.git ../piko-patches-library
-          sed -i 's/id("com.android.library") version "9.1.0"/id("com.android.library") version "9.5.3"/' ../piko-patches-library/build.gradle.kts
+          git clone --depth=1 --branch v0.1.5 https://github.com/crimera/morphe-bytecode.git ../morphe-bytecode
+          git clone --depth=1 --branch v0.11.0-dev.2 https://github.com/crimera/piko-patches-library.git ../piko-patches-library
 
       - name: Run tests, lint, checks, and build Android .mpp bundle
         env:
